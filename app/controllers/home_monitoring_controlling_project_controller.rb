@@ -8,9 +8,7 @@ class HomeMonitoringControllingProjectController < ApplicationController
     #tool instance
     tool = McTools.new
     
-    #get main project
-    @project = Project.find_by_identifier(params[:id])
-
+    # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects
     stringSqlProjectsSubProjects = tool.return_ids(@project.id)
     
@@ -113,6 +111,8 @@ class HomeMonitoringControllingProjectController < ApplicationController
 
   private
   def find_project
-    @project=Project.find(params[:id])
-  end    
+    @project = Project.find(params[:id])
+  rescue ActiveRecord::RecordNotFound
+    render_404
+  end
 end

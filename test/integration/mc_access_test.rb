@@ -2,7 +2,7 @@
 
 require File.expand_path('../test_helper', __dir__)
 
-# F22 bis F25: Projektkennung, numerische ID, Rechteprüfung (403) und anonymer Zugriff (302).
+# F22 bis F25 (F22/F23 nach Q11: 404 über render_404, numerische ID 200): Projektkennung, numerische ID, Rechteprüfung (403) und anonymer Zugriff (302).
 # Browser-Anteil: Aussehen der 403-/404-/500-Seiten ist in der Testumgebung nicht aussagekräftig
 # (dort zeigt die Rails-Debug-Seite), das prüft die Browserstufe in der Produktionsumgebung.
 class McAccessTest < McIntegrationTest
@@ -25,22 +25,40 @@ class McAccessTest < McIntegrationTest
     end
   end
 
-  def test_F22_unbekannte_kennung_ohne_redmine_404_seite
-    # Ist-Verhalten: find_project (Plugin) hat kein rescue und ruft render_404 nicht auf;
-    # die Ausnahme wird von Rails zu 404 gemacht (Debug-Seite in der Testumgebung).
-    mc_get(:tasks, 'gibtsnicht', user: @mc_admin)
-    assert_response :not_found
-    assert_select 'div#errorExplanation', 0
+  def test_F22_unbekannte_kennung_zeigt_redmine_404_seite
+    # Q11: vorher Rails-Ausnahme ohne Redmine-Seite (kein #errorExplanation); jetzt render_404 von Redmine
+    ALL_PAGES.each do |page|
+      mc_get(page, 'gibtsnicht', user: @mc_admin)
+      assert_response :not_found, "Seite #{page}"
+      assert_select 'p#errorExplanation', text: /Page not found|doesn't exist/, count: 1
+      assert_select 'h2', text: '404'
+    end
   end
 
   # F23 ----------------------------------------------------------------------
 
-  def test_F23_numerische_id_ergibt_500_auf_allen_seiten
+  def test_F23_numerische_id_ergibt_200_auf_allen_seiten
     ALL_PAGES.each do |page|
       mc_get(page, @main.id.to_s, user: mc_actor(:all))
-      # Ist-Verhalten (Q11): find_project findet das Projekt über die Nummer, danach liefert
-      # Project.find_by_identifier(<Nummer>) nil und @project.id wirft NoMethodError
-      assert_response 500, "Seite #{page}"
+      # Q11: vorher 500 (Project.find_by_identifier(<Nummer>) lieferte nil, @project.id warf NoMethodError)
+      assert_response :success, "Seite #{page}"
+      assert_equal @main, mc_assign(:project), "Seite #{page}"
+    end
+  end
+
+  def test_F23_numerische_id_liefert_dieselben_zahlen_wie_die_kennung
+    mc_get(:tasks, 'mc-main', user: mc_actor(:all))
+    nach_kennung = [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
+    mc_get(:tasks, @main.id.to_s, user: mc_actor(:all))
+    assert_equal nach_kennung, [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
+    assert_equal [9.0], mc_series('To be delivered').last
+    assert_equal [3.0], mc_series('Delivered').last
+  end
+
+  def test_F23_unbekannte_numerische_id_ist_404
+    ALL_PAGES.each do |page|
+      mc_get(page, '987654', user: @mc_admin)
+      assert_response :not_found, "Seite #{page}"
     end
   end
 

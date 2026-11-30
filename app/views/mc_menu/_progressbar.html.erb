@@ -83,12 +83,12 @@ $(document).ready(function() {
 		},
 			series: [{
 			name: '<%=t :tobedelivered_label%>',
-			data: [<%=tools.returnTotalOfOpenTasks(params[:id])%>],
+			data: [<%=tools.returnTotalOfOpenTasks(@project.id)%>],
 			color: '#A0A0A0'
 		},
 		{
 		name: '<%=t :delivered_label%>',
-		data: [<%=tools.returnTotalOfClosedTasks(params[:id])%>],
+		data: [<%=tools.returnTotalOfClosedTasks(@project.id)%>],
 		color: '#006600'
 	}]
 	});

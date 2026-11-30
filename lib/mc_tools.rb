@@ -30,21 +30,19 @@ class McTools
 
   # return total of tasks with closed flag false
   # done tasks
-  def returnTotalOfClosedTasks(project_identifier)
-    countTasks(project_identifier, true)
+  def returnTotalOfClosedTasks(project_id)
+    countTasks(project_id, true)
   end  
   # done tasks
-  def returnTotalOfOpenTasks(project_identifier)
-    countTasks(project_identifier, false)
+  def returnTotalOfOpenTasks(project_id)
+    countTasks(project_id, false)
   end
   
   private
   #count tasks
-  def countTasks(project_identifier, isClosed)
-    #get main project
-    project = Project.find_by_identifier(project_identifier)
-    #get projects and sub projects
-    stringSqlProjectsSubProjects = return_ids(project.id)
+  def countTasks(project_id, isClosed)
+    #get projects and sub projects (die Projekt-ID kommt vom bereits gefundenen @project)
+    stringSqlProjectsSubProjects = return_ids(project_id.to_i)
     total = 0
     Issue.find_by_sql(["select count(1) as totalclosedissue
                         from issues

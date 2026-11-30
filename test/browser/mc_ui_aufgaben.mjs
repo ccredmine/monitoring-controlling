@@ -233,6 +233,32 @@ test('F15 F06 - Projekt ohne Tickets (Leer): nur der Fortschrittsbalken, Hinweis
   assert.equal(pageErrorsOhneTooltip(s).length, 0, `unerwartete Fehler: ${pageErrorsOhneTooltip(s).join(' | ')}`);
 }, { allowPageErrors: FEHLER });
 
+test('F22 F23 - Q11: numerische Projekt-ID in der Adresse liefert 200 mit gleichem Fortschrittsbalken (vorher 500); unbekannte Kennung zeigt Redmines 404-Seite', async (s) => {
+  const { page } = s;
+  // numerische ID des Hauptprojekts aus der Projektliste des Ticket-Filters (Redmine: /queries/filter)
+  await s.goto('/issues?set_filter=1');
+  const id = await page.evaluate(async () => {
+    const werte = await (await fetch('/queries/filter?name=project_id')).json();
+    const v = werte.find((x) => x[0] === '[mc-ui] Hauptprojekt');
+    return v && String(v[1]);
+  });
+  assert.match(id, /^\d+$/, 'numerische ID des Hauptprojekts gefunden');
+  for (const seite of ['tasks', 'time', 'hr']) {
+    const res = await s.open(seite, id);
+    assert.equal(res.status(), 200, `Seite ${seite} mit ID ${id}`);   // Q11: vorher 500
+    const texte = await page.evaluate(() => [...document.querySelectorAll('#progressbar text')].map((t) => t.textContent.trim()).filter(Boolean));
+    assert.deepEqual(texte, ['62.50 %', '37.50 %'], `Fortschrittsbalken auf ${seite} wie bei der Kennung`);
+  }
+  for (const ziel of ['gibtsnicht', '987654']) {
+    for (const seite of ['tasks', 'time', 'hr']) {
+      const res = await s.goto(s.path(seite, ziel));
+      assert.equal(res.status(), 404, `Seite ${seite} mit ${ziel}`);
+      assert.equal((await page.locator('#content h2').innerText()).trim(), '404');   // Q11: Redmines render_404
+      assert.equal(await page.locator('#content p#errorExplanation').count(), 1);
+    }
+  }
+}, { allowPageErrors: FEHLER });
+
 function pageErrorsOhneTooltip(s) {
   return s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e));
 }

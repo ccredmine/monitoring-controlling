@@ -53,44 +53,48 @@ class McToolsTest < McUnitTest
   end
 
   def test_F06_zaehlung_offen_und_geschlossen_ueber_den_baum
-    assert_equal 9, tools.returnTotalOfOpenTasks('mc-main')
-    assert_equal 3, tools.returnTotalOfClosedTasks('mc-main')
+    assert_equal 9, tools.returnTotalOfOpenTasks(@main.id)
+    assert_equal 3, tools.returnTotalOfClosedTasks(@main.id)
   end
 
   def test_F06_zaehlung_teilbaum_und_einzelprojekt
-    assert_equal 2, tools.returnTotalOfOpenTasks('mc-sub')
-    assert_equal 1, tools.returnTotalOfClosedTasks('mc-sub')
-    assert_equal 1, tools.returnTotalOfOpenTasks('mc-hidden')
-    assert_equal 0, tools.returnTotalOfClosedTasks('mc-hidden')
-    assert_equal 1, tools.returnTotalOfOpenTasks('mc-subsub')
-    assert_equal 0, tools.returnTotalOfClosedTasks('mc-subsub')
+    assert_equal 2, tools.returnTotalOfOpenTasks(@sub.id)
+    assert_equal 1, tools.returnTotalOfClosedTasks(@sub.id)
+    assert_equal 1, tools.returnTotalOfOpenTasks(@hidden.id)
+    assert_equal 0, tools.returnTotalOfClosedTasks(@hidden.id)
+    assert_equal 1, tools.returnTotalOfOpenTasks(@subsub.id)
+    assert_equal 0, tools.returnTotalOfClosedTasks(@subsub.id)
   end
 
   def test_F06_zaehlung_ohne_tickets_ist_null
     leer = mc_project('[mc] Leer', 'mc-leer')
-    assert_equal 0, tools.returnTotalOfOpenTasks(leer.identifier)
-    assert_equal 0, tools.returnTotalOfClosedTasks(leer.identifier)
+    assert_equal 0, tools.returnTotalOfOpenTasks(leer.id)
+    assert_equal 0, tools.returnTotalOfClosedTasks(leer.id)
   end
 
   def test_F06_zaehlung_richtet_sich_nach_is_closed_des_status
     @m4.update_column(:status_id, 6) # Rejected, geschlossen
-    assert_equal 8, tools.returnTotalOfOpenTasks('mc-main')
-    assert_equal 4, tools.returnTotalOfClosedTasks('mc-main')
+    assert_equal 8, tools.returnTotalOfOpenTasks(@main.id)
+    assert_equal 4, tools.returnTotalOfClosedTasks(@main.id)
   end
 
   def test_F06_zaehlung_ohne_sichtbarkeitsfilter
     # Ist-Verhalten (Q02): Tickets des nicht öffentlichen Unterprojekts zählen mit
-    assert_equal 12, tools.returnTotalOfOpenTasks('mc-main') + tools.returnTotalOfClosedTasks('mc-main')
+    assert_equal 12, tools.returnTotalOfOpenTasks(@main.id) + tools.returnTotalOfClosedTasks(@main.id)
     assert_not_includes Issue.visible(mc_outsider).pluck(:id), @h1.id
   end
 
-  def test_F23_unbekannte_kennung_wirft_no_method_error
-    assert_raises(NoMethodError) { tools.returnTotalOfOpenTasks('gibtsnicht') }
+  def test_F23_zaehlung_nimmt_die_projekt_id_ohne_zweite_suche
+    # Q11: vorher NoMethodError, weil Project.find_by_identifier(<Nummer>) nil lieferte; jetzt zählt die ID direkt
+    assert_equal 9, tools.returnTotalOfOpenTasks(@main.id)
+    assert_equal 3, tools.returnTotalOfClosedTasks(@main.id)
+    assert_equal 9, tools.returnTotalOfOpenTasks(@main.id.to_s)
   end
 
-  def test_F23_numerische_kennung_wirft_no_method_error
-    # Ist-Verhalten (Q11): find_by_identifier findet die Nummer nicht
-    assert_raises(NoMethodError) { tools.returnTotalOfClosedTasks(@main.id.to_s) }
+  def test_F23_zaehlung_unbekannte_id_ist_null
+    # Q11: vorher NoMethodError (find_by_identifier lieferte nil); das Projekt wird vom Controller geprüft (404)
+    assert_equal 0, tools.returnTotalOfOpenTasks(987_654)
+    assert_equal 0, tools.returnTotalOfClosedTasks(987_654)
   end
 
   def test_F07_pluginordner_ist_die_plugin_id
@@ -98,7 +102,7 @@ class McToolsTest < McUnitTest
   end
 
   def test_F07_mc_tools_ist_privat_bei_count_tasks
-    assert_raises(NoMethodError) { tools.countTasks('mc-main', true) }
-    assert_equal 3, tools.send(:countTasks, 'mc-main', true)
+    assert_raises(NoMethodError) { tools.countTasks(@main.id, true) }
+    assert_equal 3, tools.send(:countTasks, @main.id, true)
   end
 end
