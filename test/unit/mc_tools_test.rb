@@ -1,0 +1,104 @@
+# frozen_string_literal: true
+
+require File.expand_path('../test_helper', __dir__)
+
+# Hilfsklasse McTools (lib/mc_tools.rb): Unterprojektliste (F26), Fortschrittsbalken-Zahlen (F06),
+# Pluginordner (F07), numerische Kennung (F23).
+class McToolsTest < McUnitTest
+  def tools
+    @tools ||= McTools.new
+  end
+
+  def test_F26_return_ids_liefert_komma_liste_ueber_den_ganzen_baum
+    expected = [@main, @sub, @subsub, @hidden, @archived, @closed].map(&:id).join(', ')
+    assert_equal expected, tools.return_ids(@main.id)
+  end
+
+  def test_F26_return_ids_enthaelt_archivierte_geschlossene_und_nicht_oeffentliche_projekte
+    # Ist-Verhalten (Q02): keine Prüfung von Status und Sichtbarkeit
+    ids = tools.return_ids(@main.id).split(', ').map(&:to_i)
+    assert_includes ids, @archived.id
+    assert_includes ids, @closed.id
+    assert_includes ids, @hidden.id
+    assert_equal ids.uniq, ids
+  end
+
+  def test_F26_return_ids_teilbaum_und_blatt
+    assert_equal "#{@sub.id}, #{@subsub.id}", tools.return_ids(@sub.id)
+    assert_equal @subsub.id.to_s, tools.return_ids(@subsub.id)
+    assert_kind_of String, tools.return_ids(@subsub.id)
+  end
+
+  def test_F26_return_ids_unbekannte_id_gibt_nur_die_id_zurueck
+    assert_equal '987654', tools.return_ids(987_654)
+  end
+
+  def test_F26_sub_projects_direkte_kinder
+    assert_equal [@sub, @hidden, @archived, @closed].map(&:id).sort, tools.subProjects(@main.id).map(&:id).sort
+    assert_equal [@subsub.id], tools.subProjects(@sub.id).map(&:id)
+    assert_equal [], tools.subProjects(@subsub.id)
+  end
+
+  def test_F26_sub_projects_wandelt_id_in_zahl_um
+    assert_equal [@sub, @hidden, @archived, @closed].map(&:id).sort,
+                 tools.subProjects("#{@main.id} OR 1=1").map(&:id).sort
+  end
+
+  def test_F26_issue_where_mit_textliste_zaehlt_nur_die_erste_id
+    list = tools.return_ids(@main.id)
+    # Ist-Verhalten (Q09): Issue.where(project_id: ["a, b, c"]) wird zu project_id = a
+    assert_equal 6, Issue.where(project_id: [list]).count
+    assert_equal 12, Issue.where(project_id: list.split(', ').map(&:to_i)).count
+    assert_equal 12, Issue.find_by_sql("select * from issues where project_id in (#{list})").size
+  end
+
+  def test_F06_zaehlung_offen_und_geschlossen_ueber_den_baum
+    assert_equal 9, tools.returnTotalOfOpenTasks('mc-main')
+    assert_equal 3, tools.returnTotalOfClosedTasks('mc-main')
+  end
+
+  def test_F06_zaehlung_teilbaum_und_einzelprojekt
+    assert_equal 2, tools.returnTotalOfOpenTasks('mc-sub')
+    assert_equal 1, tools.returnTotalOfClosedTasks('mc-sub')
+    assert_equal 1, tools.returnTotalOfOpenTasks('mc-hidden')
+    assert_equal 0, tools.returnTotalOfClosedTasks('mc-hidden')
+    assert_equal 1, tools.returnTotalOfOpenTasks('mc-subsub')
+    assert_equal 0, tools.returnTotalOfClosedTasks('mc-subsub')
+  end
+
+  def test_F06_zaehlung_ohne_tickets_ist_null
+    leer = mc_project('[mc] Leer', 'mc-leer')
+    assert_equal 0, tools.returnTotalOfOpenTasks(leer.identifier)
+    assert_equal 0, tools.returnTotalOfClosedTasks(leer.identifier)
+  end
+
+  def test_F06_zaehlung_richtet_sich_nach_is_closed_des_status
+    @m4.update_column(:status_id, 6) # Rejected, geschlossen
+    assert_equal 8, tools.returnTotalOfOpenTasks('mc-main')
+    assert_equal 4, tools.returnTotalOfClosedTasks('mc-main')
+  end
+
+  def test_F06_zaehlung_ohne_sichtbarkeitsfilter
+    # Ist-Verhalten (Q02): Tickets des nicht öffentlichen Unterprojekts zählen mit
+    assert_equal 12, tools.returnTotalOfOpenTasks('mc-main') + tools.returnTotalOfClosedTasks('mc-main')
+    assert_not_includes Issue.visible(mc_outsider).pluck(:id), @h1.id
+  end
+
+  def test_F23_unbekannte_kennung_wirft_no_method_error
+    assert_raises(NoMethodError) { tools.returnTotalOfOpenTasks('gibtsnicht') }
+  end
+
+  def test_F23_numerische_kennung_wirft_no_method_error
+    # Ist-Verhalten (Q11): find_by_identifier findet die Nummer nicht
+    assert_raises(NoMethodError) { tools.returnTotalOfClosedTasks(@main.id.to_s) }
+  end
+
+  def test_F07_pluginordner_ist_die_plugin_id
+    assert_equal 'redmine_monitoring_controlling', tools.returnPluginFolderName
+  end
+
+  def test_F07_mc_tools_ist_privat_bei_count_tasks
+    assert_raises(NoMethodError) { tools.countTasks('mc-main', true) }
+    assert_equal 3, tools.send(:countTasks, 'mc-main', true)
+  end
+end
