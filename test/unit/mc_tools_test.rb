@@ -3,7 +3,7 @@
 require File.expand_path('../test_helper', __dir__)
 
 # Hilfsklasse McTools (lib/mc_tools.rb): Unterprojektliste (F26), Fortschrittsbalken-Zahlen (F06),
-# Pluginordner (F07), numerische Kennung (F23).
+# Pluginname fest im Partial statt Methode (F07, Q15), Projekt-ID statt Kennung (F23, Q11).
 class McToolsTest < McUnitTest
   def tools
     @tools ||= McTools.new
@@ -107,8 +107,10 @@ class McToolsTest < McUnitTest
     assert_equal 0, tools.returnTotalOfClosedTasks(987_654)
   end
 
-  def test_F07_pluginordner_ist_die_plugin_id
-    assert_equal 'redmine_monitoring_controlling', tools.returnPluginFolderName
+  def test_F07_pluginordner_methode_gibt_es_nicht_mehr
+    # Q15: vorher returnPluginFolderName (Ordnername aus __FILE__); die Plugin-ID steht jetzt fest im Partial
+    assert_not_respond_to tools, :returnPluginFolderName
+    assert_equal 'redmine_monitoring_controlling', Redmine::Plugin.find(:redmine_monitoring_controlling).id.to_s
   end
 
   def test_F07_mc_tools_ist_privat_bei_count_tasks

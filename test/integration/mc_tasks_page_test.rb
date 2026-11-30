@@ -147,8 +147,18 @@ class McTasksPageTest < McIntegrationTest
     assert_includes File.read(File.expand_path('../../assets/javascripts/jquery.min.js', __dir__)), 'jQuery v1.7.1'
   end
 
-  def test_F07_pluginordner_wird_aus_dem_dateipfad_gebildet
-    assert_equal 'redmine_monitoring_controlling', McTools.new.returnPluginFolderName
+  def test_F07_pluginname_der_assets_ist_fest_eingetragen
+    # Q15: vorher wurde der Ordnername aus dem Dateipfad von lib/mc_tools.rb gebildet (McTools#returnPluginFolderName),
+    # jetzt steht die Plugin-ID fest im Partial; die Methode gibt es nicht mehr
+    assert_not_respond_to McTools.new, :returnPluginFolderName
+    assert_includes File.read(File.expand_path('../../app/views/mc_menu/_contentHeader.html.erb', __dir__)),
+                    ":plugin => 'redmine_monitoring_controlling'"
+    get_tasks
+    hrefs = css_select('link[href*="plugin_assets"], script[src*="plugin_assets"]').map { |n| n['href'] || n['src'] }
+    # (Plugins der Testumgebung, z. B. redmine_contacts, binden eigene Dateien ein; hier zählen nur die des Plugins)
+    own = hrefs.select { |h| h.start_with?('/assets/plugin_assets/redmine_monitoring_controlling/') }
+    assert_equal 8, own.size, hrefs.inspect
+    assert_empty hrefs.grep(%r{plugin_assets/(srv|usr|plugins|home|var)\b}), 'falscher Ordnername aus dem Dateipfad'
   end
 
   # F08 ----------------------------------------------------------------------

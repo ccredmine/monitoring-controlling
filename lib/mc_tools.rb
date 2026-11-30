@@ -2,15 +2,6 @@ class McTools
   # This class holds useful functions
   # user on Monitoring & Controlling plugin
   
-  # return the plugin folder instalation
-  def returnPluginFolderName
-    if Rails.version.to_f >= 3.0
-      File.dirname(__FILE__).gsub(File.join(Rails.root.to_s,'plugins'),'').split('/')[1] 
-    else
-      File.dirname(__FILE__).gsub(File.join(Rails.root.to_s,'vendor','plugins'),'').split('/')[1] 	
-    end
-  end
-  
   # return subprojects ID
   def subProjects(id)
      Project.find_by_sql("select * from projects where parent_id = #{id.to_i}")
