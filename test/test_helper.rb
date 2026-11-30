@@ -239,6 +239,11 @@ class McIntegrationTest < Redmine::IntegrationTest
     get mc_path(page, project)
   end
 
+  # Instanzvariable des Controllers der letzten Anfrage (assigns gibt es in Redmine 6 nicht mehr)
+  def mc_assign(name)
+    @controller.instance_variable_get("@#{name}")
+  end
+
   # Sprache eines Benutzers setzen (Redmine nimmt sie bei der Anmeldung aus dem Konto)
   def mc_language(user, lang)
     user.update_column(:language, lang)
