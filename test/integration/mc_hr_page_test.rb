@@ -1,0 +1,147 @@
+# frozen_string_literal: true
+
+require File.expand_path('../test_helper', __dir__)
+
+# F19 bis F21: Personal-Seite (Tickets je Bearbeiter, nach Status gestapelt).
+# Browser-Anteil: Darstellung beider Diagramme (F20: das gestapelte Diagramm bleibt wegen Q04 leer/fehlerhaft),
+# Klick auf Säule/Segment öffnet die Ticketliste, Scrollbalken, Tooltips.
+class McHrPageTest < McIntegrationTest
+  STATUS_NAMES = %w[New Assigned Resolved Feedback Closed Rejected].freeze
+
+  def get_hr(project = @main, user: mc_actor(:all))
+    mc_get(:hr, project, user: user)
+    assert_response :success
+  end
+
+  def categories_of(container)
+    list = response.body[/renderTo: '#{container}'.*?categories:\s*\[(.*?)\]/m, 1]
+    assert list, "Achse von #{container} nicht gefunden"
+    list.scan(/"([^"]*)"/).flatten
+  end
+
+  # F19 ----------------------------------------------------------------------
+
+  def test_F19_ueberschrift_container_und_diagrammtexte
+    get_hr
+    assert_select 'div.central_charts h2', text: 'Human Resource Management'
+    assert_select 'div#containerColumnBar.central_chart', 1
+    assert_select 'div#containerStackedBar.central_chart', 1
+    assert_select 'p#notice', text: ''
+    assert_includes response.body, "text: 'Issues by Assignee'"
+    assert_includes response.body, "text: 'Count of Issues'"
+    assert_includes response.body, 'margin: [ 50, 50, 100, 80]'
+    assert_includes response.body, 'rotation: -45'
+  end
+
+  def test_F19_eine_saeule_je_bearbeiter_unzugewiesene_zuerst
+    get_hr
+    assert_equal %w[unassigned Anna Berta], categories_of('containerColumnBar')
+    # unzugewiesen: M4 S2 AR1 CL1 SS1 = 5, Anna: M1 M2 M6 = 3, Berta: M3 M5 S1 H1 = 4
+    expected = "data: [{y: 5, user_id: 0},{y: 3, user_id: #{@anna.id}},{y: 4, user_id: #{@berta.id}},]"
+    assert_includes mc_squash, mc_squash(expected)
+  end
+
+  def test_F19_beschriftung_nachname_wenn_vorname_leer
+    @berta.update_column(:firstname, '')
+    get_hr
+    assert_equal %w[unassigned Beta Anna], categories_of('containerColumnBar')
+  end
+
+  def test_F19_klick_oeffnet_ticketliste_des_bearbeiters
+    get_hr
+    assert_includes response.body,
+                    "window.open('../../projects/mc-main/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=*&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
+  end
+
+  def test_F19_beschriftung_in_der_nutzersprache
+    mc_language(mc_actor(:all), 'de')
+    get_hr
+    assert_equal [mc_de(:hr_unassigned_issue_label), 'Anna', 'Berta'], categories_of('containerColumnBar')
+    assert_includes response.body, "text: '#{mc_de(:hr_columnbar_title_label)}'"
+  end
+
+  def test_F19_unterprojekt_nur_eigener_zweig
+    get_hr(@sub, user: @mc_admin)
+    assert_equal %w[unassigned Berta], categories_of('containerColumnBar')
+    assert_includes mc_squash, mc_squash('data: [{y: 2, user_id: 0},{y: 1, user_id: ' + @berta.id.to_s + '},]')
+  end
+
+  def test_F19_vorname_wird_nicht_maskiert_ausgegeben
+    @anna.update_column(:firstname, 'A</script>')
+    get_hr
+    # Ist-Verhalten (Q01): .inspect.html_safe, der Vorname landet roh im Skript
+    assert_includes response.body, '"A</script>"'
+  end
+
+  # F20 ----------------------------------------------------------------------
+
+  def test_F20_je_status_eine_reihe_in_status_reihenfolge
+    get_hr
+    assert_includes response.body, "renderTo: 'containerStackedBar'"
+    assert_includes response.body, "type: 'bar'"
+    assert_includes response.body, "text: 'Assignee and issues by situation'"
+    assert_includes response.body, "stacking: 'normal'"
+    names = response.body.scan(/name:\s*'([^']*)',\s*data:\s*\[\s*\[&quot;/).flatten
+    # Ist-Verhalten: die Reihenfolge der Reihen ist die der Datenbankabfrage, nicht die Status-Position
+    assert_equal STATUS_NAMES.sort, names.sort
+    assert_equal 6, names.size
+    assert_equal %w[unassigned Anna Berta], categories_of('containerStackedBar')
+  end
+
+  def test_F20_reihendaten_werden_als_maskiertes_ruby_array_ausgegeben
+    get_hr
+    ids = [0, @anna.id, @berta.id]
+    counts = {
+      'New' => [3, 3, 2], 'Assigned' => [1, 0, 0], 'Resolved' => [0, 0, 0],
+      'Feedback' => [0, 0, 0], 'Closed' => [1, 0, 2], 'Rejected' => [0, 0, 0]
+    }
+    counts.each do |name, values|
+      status = IssueStatus.find_by!(name: name)
+      array = ids.zip(values).map { |uid, n| "{y: #{n}, user_id: #{uid}, issue_status_id: #{status.id}}," }
+      # Ist-Verhalten (Q04): kein html_safe, daher &quot;...&quot; statt echter Objekte; Highcharts bekommt ungültiges JS
+      assert_includes mc_squash, mc_squash("name: '#{name}', data: [ #{mc_html(array.inspect)} ]"), "Reihe #{name}"
+    end
+  end
+
+  def test_F20_stapeldaten_sind_kein_gueltiges_javascript
+    get_hr
+    assert_includes response.body, '&quot;{y: '
+    assert_no_match(/data:\s*\[\s*\{y: \d+, user_id: \d+, issue_status_id/, response.body)
+  end
+
+  def test_F20_klick_oeffnet_ticketliste_nach_status_und_bearbeiter
+    get_hr
+    assert_includes response.body,
+                    "v%5Bstatus_id%5D%5B%5D=' + event.point.config.issue_status_id + '&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
+  end
+
+  # F21 ----------------------------------------------------------------------
+
+  def test_F21_projekt_ohne_tickets_hinweis_aber_skripte_trotzdem
+    leer = mc_project('[mc] Leer', 'mc-leer')
+    mc_get(:hr, leer, user: @mc_admin)
+    assert_response :success
+    assert_select '#errorExplanation', text: 'No issues were found.'
+    assert_select 'nav#menu ul li a', 3
+    assert_select 'span#progressbar', 1
+    assert_select 'div#containerColumnBar', 0
+    assert_select 'div.central_charts h2', 0
+    # Ist-Verhalten: die Highcharts-Skripte werden ohne Container trotzdem ausgegeben
+    assert_includes response.body, "renderTo: 'containerColumnBar'"
+    assert_includes response.body, "renderTo: 'containerStackedBar'"
+  end
+
+  def test_F21_oberprojekt_ohne_eigene_tickets_hinweis_trotz_tickets_im_unterprojekt
+    # Ist-Verhalten (Q09): @totalIssues zählt nur das Hauptprojekt
+    eltern = mc_project('[mc] Eltern', 'mc-eltern')
+    kind = mc_project('[mc] Kind', 'mc-kind', parent: eltern)
+    User.add_to_project(@anna, kind, Role.find_by!(name: '[mc] Mitglied'))
+    mc_issue(kind, 'K1', TRACKER_BUG, STATUS_NEW, assignee: @anna)
+    mc_get(:hr, eltern, user: @mc_admin)
+    assert_select '#errorExplanation', text: 'No issues were found.'
+    assert_select 'div#containerColumnBar', 0
+    assert_equal 0, mc_assign(:totalIssues)
+    # die Skripte kennen den Bearbeiter aus dem Unterprojekt
+    assert_equal ['Anna'], categories_of('containerColumnBar')
+  end
+end
