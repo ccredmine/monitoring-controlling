@@ -1,0 +1,240 @@
+// Browser-Tests F08-F15 (Seite "Tasks Management": Statusdiagramme, Tracker, Management, Überfällige, Projekt ohne Tickets).
+// Ist-Verhalten, auch wo fehlerhaft (Q03, Q13, Q14, Q23, Q26). Voraussetzung: Testwelt aus support/seed_world.rb
+// (mc-ui mit Unterprojekt: 8 Tickets, 5 offen, 3 geschlossen, 2 überfällig; Neu 4, In Bearbeitung 1, Erledigt 3).
+import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+import { svgTexts } from './support/common.mjs';
+
+const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const STATUS_ALLE = ['Neu', 'In Bearbeitung', 'Gelöst', 'Feedback', 'Erledigt', 'Abgewiesen'];
+
+/** Öffnet die Aufgaben-Seite und wartet, bis alle sieben Diagramme (mit Fortschrittsbalken) gezeichnet und stabil sind. */
+async function aufgabenSeite(s, ident = 'mc-ui') {
+  await s.open('tasks', ident, { charts: 7 });
+  await s.chart('delayedissues');
+  await s.page.waitForTimeout(1200);  // Seite verschiebt sich, solange Diagramme noch laden
+}
+
+/** Zeilen (Betreff) der Ticketliste in einem Fenster, nach dem Laden. */
+async function listeBetreffe(popup) {
+  await popup.waitForSelector('table.issues', { timeout: 20000 });
+  return popup.evaluate(() => [...document.querySelectorAll('table.issues tbody tr.issue td.subject')].map((td) => td.textContent.trim()).sort());
+}
+
+test('F08 F09 - Statusübersicht: Überschrift mit Gesamtzahl und überfälligen Tickets, Tortendiagramm mit sechs Status und Prozentbeschriftung', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  assert.equal((await page.locator('.central_charts h2').innerText()).trim(), 'Tasks by Statuses - 8 task(s), 2 overdue(s)');
+  const torte = await s.chart('container');
+  assert.equal(torte.title, '[mc-ui] Hauptprojekt');
+  assert.equal(torte.series.length, 1);
+  assert.equal(torte.series[0].type, 'pie');
+  assert.deepEqual(torte.series[0].points.map((p) => [p.name, p.y]), [['Neu', 4], ['In Bearbeitung', 1], ['Gelöst', 0], ['Feedback', 0], ['Erledigt', 3], ['Abgewiesen', 0]]);
+  const texte = await svgTexts(page, '#container');
+  for (const t of ['Neu: 50.00 %', 'In Bearbeitung: 12.50 %', 'Gelöst: 0.00 %', 'Feedback: 0.00 %', 'Erledigt: 37.50 %', 'Abgewiesen: 0.00 %']) {
+    assert.ok(texte.includes(t), `Beschriftung "${t}" fehlt: ${texte.join(' | ')}`);
+  }
+}, { allowPageErrors: FEHLER });
+
+test('F09 - Statustorte: Tooltip "Name: n task(s)", Klick wählt die Scheibe (herausgezogen), zweiter Klick hebt sie wieder auf', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  assert.equal(await s.hoverPoint('container', 0, 0), 'Neu: 4 task(s)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('container', 0, 4), 'Erledigt: 3 task(s)');
+  const zustand = () => s.evalChart('container', (c) => c.series[0].data.map((d) => [d.name, !!d.selected, !!d.sliced]));
+  assert.deepEqual((await zustand())[0], ['Neu', false, false]);
+  const p = await s.pointPos('container', 0, 0);
+  await page.mouse.click(p.x, p.y);
+  await eventually(async () => { assert.deepEqual((await zustand())[0], ['Neu', true, true]); });
+  await page.mouse.click(p.x, p.y);
+  await eventually(async () => { assert.deepEqual((await zustand())[0], ['Neu', false, false]); });
+  // Die Torte öffnet kein Fenster (anders als die Säulen, F10)
+  assert.equal(s.popups.length, 0);
+}, { allowPageErrors: FEHLER });
+
+test('F10 - Statussäulen: eine Reihe je Status mit Zahl als Beschriftung, Legende, Tooltip (<br/> ohne Trenner im SVG-Text)', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  const saeulen = await s.chart('containerColumn');
+  assert.equal(saeulen.title, 'Tasks by Statuses');
+  assert.deepEqual(saeulen.series.map((r) => r.name), STATUS_ALLE);
+  assert.deepEqual(saeulen.series.map((r) => r.points[0].y), [4, 1, 0, 0, 3, 0]);
+  assert.deepEqual(saeulen.series.map((r) => r.type), Array(6).fill('column'));
+  assert.deepEqual(saeulen.series.map((r) => r.color), ['#4572A7', '#AA4643', '#89A54E', '#80699B', '#3D96AE', '#DB843D']);
+  const texte = await svgTexts(page, '#containerColumn');
+  for (const status of STATUS_ALLE) assert.ok(texte.includes(status), `Legende ${status}`);
+  // Zahlenbeschriftungen an den Säulen und Achsentitel "task(s)"
+  for (const zahl of ['4', '1', '3', '0']) assert.ok(texte.includes(zahl), `Zahl ${zahl}`);
+  assert.ok(texte.includes('task(s)'), 'Achsentitel');
+  assert.equal(await s.hoverPoint('containerColumn', 0, 0), 'Neutask(s) 4');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('containerColumn', 4, 0), 'Erledigttask(s) 3');
+}, { allowPageErrors: FEHLER });
+
+test('F10 - Klick auf die Säule "Neu" und "Erledigt" öffnet die Ticketliste des Projekts mit Statusfilter in einem neuen Fenster', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  const klick = async (index) => {
+    const p = await s.pointPos('containerColumn', index, 0);
+    return s.popupAfter(() => page.mouse.click(p.x, p.y));
+  };
+  const neu = await klick(0);
+  assert.match(neu.url(), /\/projects\/mc-ui\/issues\?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=%3D&v%5Bstatus_id%5D%5B%5D=\d+&/);
+  assert.match(neu.url(), /group_by=$/);
+  assert.deepEqual(await listeBetreffe(neu), ['[mc-ui] M1', '[mc-ui] M2', '[mc-ui] M6', '[mc-ui] S1']);
+  assert.equal(await neu.locator('table.issues tbody tr.issue td.status', { hasText: /^Neu$/ }).count(), 4);
+  await neu.close();
+  const erledigt = await klick(4);
+  assert.deepEqual(await listeBetreffe(erledigt), ['[mc-ui] M3', '[mc-ui] M5', '[mc-ui] S2']);
+  assert.equal(await erledigt.locator('table.issues tbody tr.issue td.status', { hasText: /^Erledigt$/ }).count(), 3);
+  await erledigt.close();
+  // Die Ausgangsseite bleibt unverändert
+  assert.match(page.url(), /\/home_monitoring_controlling_project\/index\/mc-ui$/);
+}, { allowPageErrors: FEHLER });
+
+test('F11 - Trackerverteilung: Überschrift "Tasks by Category", Torte Fehler 5 / Feature 3 mit Prozent, Tooltip', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  const koepfe = await page.locator('.double_charts h2').allInnerTexts();
+  assert.deepEqual(koepfe.map((t) => t.trim()), ['Tasks by Category', 'Tasks Management']);
+  const torte = await s.chart('categoryPie');
+  assert.equal(torte.title, '[mc-ui] Hauptprojekt');
+  assert.deepEqual(torte.series[0].points.map((p) => [p.name, p.y]), [['Fehler', 5], ['Feature', 3]]);
+  const texte = await svgTexts(page, '#categoryPie');
+  assert.ok(texte.includes('Fehler: 62.50 %'));
+  assert.ok(texte.includes('Feature: 37.50 %'));
+  assert.equal(await s.hoverPoint('categoryPie', 0, 0), 'Fehler: 5 task(s)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('categoryPie', 0, 1), 'Feature: 3 task(s)');
+}, { allowPageErrors: FEHLER });
+
+test('F12 - Gestapelte Säulen je Tracker: "To be delivered" rot 2/3, "Delivered" blau 3/0, Prozentstapel, Legende umgekehrt, Tooltip mit Prozent', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  const c = await s.chart('categoryStackedColumn');
+  assert.equal(c.subtitle, 'Tasks by Category');
+  assert.equal(c.title, '[mc-ui] Hauptprojekt');
+  assert.deepEqual(c.categories, ['Fehler', 'Feature']);
+  assert.deepEqual(c.series.map((r) => [r.name, r.color, r.points.map((p) => p.y)]), [
+    ['To be delivered', '#AA4643', [2, 3]],
+    ['Delivered', '#4572A7', [3, 0]],
+  ]);
+  const optionen = await s.evalChart('categoryStackedColumn', (ch) => ({ stapel: ch.options.plotOptions.column.stacking, umgekehrt: ch.options.legend.reversed }));
+  assert.equal(optionen.stapel, 'percent');
+  assert.equal(optionen.umgekehrt, true);
+  const texte = await svgTexts(page, '#categoryStackedColumn');
+  // Legende in umgekehrter Reihenfolge (Delivered zuerst), Achse 0-100 %
+  assert.ok(texte.indexOf('Delivered') >= 0 && texte.indexOf('Delivered') < texte.indexOf('To be delivered'), `Legende: ${texte.join(' | ')}`);
+  for (const t of ['Fehler', 'Feature', '0', '25', '50', '75', '100']) assert.ok(texte.includes(t), `Achsenwert ${t}`);
+  assert.equal(await s.hoverPoint('categoryStackedColumn', 0, 0), 'To be delivered: 2 (40%)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('categoryStackedColumn', 1, 0), 'Delivered: 3 (60%)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('categoryStackedColumn', 0, 1), 'To be delivered: 3 (100%)');
+}, { allowPageErrors: FEHLER });
+
+test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (ohne), Tooltip "of 6" (Q14), Seitenhinweise und Dialog mit M4 und S2', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  assert.equal((await page.locator('.double_charts h2').nth(1).innerText()).trim(), 'Tasks Management');
+  const c = await s.chart('managementissues');
+  assert.equal(c.title, 'Manageable Tasks');
+  // Q26: der Reihenname ist fest portugiesisch im Quelltext, nicht übersetzt
+  assert.equal(c.series[0].name, 'Tarefas por Situação');
+  assert.deepEqual(c.series[0].points.map((p) => [p.name, p.y]), [['Manageable(s)', 6], ['Unmanageable(s)', 2]]);
+  const texte = await svgTexts(page, '#managementissues');
+  for (const t of ['75.00 %', '25.00 %', 'Manageable(s)', 'Unmanageable(s)']) assert.ok(texte.includes(t), `Text ${t}`);
+  // Q14: die "6" im Tooltip ist die Zahl der Manageable des eigenen Projekts (ohne Unterprojekt: hier gleich 6 = Gesamtzahl der mit Fälligkeit)
+  assert.equal(await s.hoverPoint('managementissues', 0, 1), 'Unmanageable(s): 2 task(s) of 6');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 6 task(s) of 6');
+  const hinweise = (await page.locator('.mini_note').first().innerText()).replace(/\s+/g, ' ').trim();
+  assert.equal(hinweise, 'Manageable(s): 6 Tasks with due date. Unmanageable(s): 2 Tasks without due date.');
+
+  // Dialog (Thickbox): Titel, Schließen-Knopf, Ticketlinks mit ID und Betreff
+  const link = page.locator('a.thickbox', { hasText: 'Unmanageable(s): 2' });
+  assert.equal(await link.getAttribute('href'), '#TB_inline?height=400&width=600&inlineId=hiddenModalContentUnmanageable&modal=false');
+  assert.equal(await page.locator('#TB_window').count(), 0);
+  await link.click();
+  await page.locator('#TB_window').waitFor();
+  assert.equal((await page.locator('#TB_ajaxWindowTitle').innerText()).trim(), 'Unmanageable(s): 2');
+  const eintraege = await page.locator('#TB_ajaxContent a').evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute('href')]));
+  assert.equal(eintraege.length, 2);
+  assert.match(eintraege[0][0], /^\d+ - \[mc-ui\] M4$/);
+  assert.match(eintraege[1][0], /^\d+ - \[mc-ui\] S2$/);
+  assert.match(eintraege[0][1], /^\/issues\/\d+$/);
+  assert.equal(eintraege[0][1], '/issues/' + eintraege[0][0].split(' - ')[0]);
+  assert.equal(await page.locator('#TB_overlay').count(), 1);
+  // Q23: das Ladebild der Thickbox fehlt im Plugin (404)
+  await eventually(async () => {
+    assert.ok(s.responses.some((r) => /plugin_assets\/redmine_monitoring_controlling\/images\/loadingAnimation\.gif$/.test(r.url) && r.status === 404), 'loadingAnimation.gif 404 (Q23)');
+  });
+  // Schließen über das "x"
+  await page.locator('#TB_closeWindowButton').click();
+  await eventually(async () => {
+    assert.equal(await page.locator('#TB_window').count(), 0);
+    assert.equal(await page.locator('#TB_overlay').count(), 0);
+  });
+  // Ein Klick auf einen Ticketlink im Dialog führt zur Ticketseite
+  await link.click();
+  await page.locator('#TB_window').waitFor();
+  await Promise.all([page.waitForURL(/\/issues\/\d+$/), page.locator('#TB_ajaxContent a').first().click()]);
+  assert.match(await page.locator('#content').innerText(), /\[mc-ui\] M4/);
+}, { allowPageErrors: FEHLER });
+
+test('F14 - Überfällig-Torte: Delivered 1 / Overdue 2 / To be delivered 2, Prozent bezogen auf 5, Tooltip "of 6 Manageable(s)" (Q13, Q14), Dialog sortiert mit Verzug in Rot', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s);
+  const c = await s.chart('delayedissues');
+  assert.equal(c.title, 'Overdue Tasks');
+  assert.equal(c.series[0].name, 'Tarefas atrasadas');  // Q26: fester portugiesischer Reihenname
+  // Q13: das geschlossene M5 mit Fälligkeit in der Zukunft fehlt: 1 + 2 + 2 = 5 statt 6 Manageable
+  assert.deepEqual(c.series[0].points.map((p) => [p.name, p.y]), [['Delivered', 1], ['Overdue', 2], ['To be delivered', 2]]);
+  const texte = await svgTexts(page, '#delayedissues');
+  for (const t of ['20.00 %', '40.00 %', 'Delivered', 'Overdue', 'To be delivered']) assert.ok(texte.includes(t), `Text ${t}`);
+  assert.equal(await s.hoverPoint('delayedissues', 0, 1), 'Overdue: 2 task(s) of 6 Manageable(s)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('delayedissues', 0, 0), 'Delivered: 1 task(s) of 6 Manageable(s)');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('delayedissues', 0, 2), 'To be delivered: 2 task(s) of 6 Manageable(s)');
+  const hinweise = (await page.locator('.mini_note').nth(1).innerText()).replace(/\s+/g, ' ').trim();
+  assert.equal(hinweise, 'Delivered: 1 Overdue: 2 To be delivered: 2');
+
+  const link = page.locator('a.thickbox', { hasText: 'Overdue: 2' });
+  assert.equal(await link.getAttribute('title'), 'Overdue(2)');
+  await link.click();
+  await page.locator('#TB_window').waitFor();
+  assert.equal((await page.locator('#TB_ajaxWindowTitle').innerText()).trim(), 'Overdue(2)');
+  const zeilen = await page.locator('#TB_ajaxContent > div').evaluateAll((ds) => ds.map((d) => ({
+    text: d.textContent.replace(/\s+/g, ' ').trim(), farbe: getComputedStyle(d.querySelector('span')).color, href: d.querySelector('a').getAttribute('href'),
+  })));
+  assert.equal(zeilen.length, 2);
+  // erst das am längsten überfällige (M1: T-5), dann S1 (T-2)
+  assert.match(zeilen[0].text, /^\d+ - \[mc-ui\] M1 - 5 day\(s\) late$/);
+  assert.match(zeilen[1].text, /^\d+ - \[mc-ui\] S1 - 2 day\(s\) late$/);
+  assert.equal(zeilen[0].farbe, 'rgb(255, 0, 0)');
+  assert.equal(zeilen[1].farbe, 'rgb(255, 0, 0)');
+  assert.match(zeilen[0].href, /^\/issues\/\d+$/);
+  // Schließen durch Klick auf die abgedunkelte Fläche
+  await page.locator('#TB_overlay').click({ position: { x: 5, y: 5 } });
+  await eventually(async () => { assert.equal(await page.locator('#TB_window').count(), 0); });
+}, { allowPageErrors: FEHLER });
+
+test('F15 F06 - Projekt ohne Tickets (Leer): nur der Fortschrittsbalken, Hinweis "No issues were found." statt Diagrammen, Menüleiste vorhanden', async (s) => {
+  const { page } = s;
+  await s.open('tasks', 'mc-ui-leer');
+  await page.waitForTimeout(2000);
+  assert.equal((await page.locator('#errorExplanation').innerText()).trim(), 'No issues were found.');
+  assert.equal(await page.locator('#content .double_chart').count(), 0);
+  assert.equal(await page.locator('#content .central_charts h2').count(), 0);
+  const ids = (await s.charts()).map((c) => c.id);
+  assert.deepEqual(ids, ['progressbar']);
+  assert.equal(await page.locator('nav#menu ul li a').count(), 3);
+  assert.equal(pageErrorsOhneTooltip(s).length, 0, `unerwartete Fehler: ${pageErrorsOhneTooltip(s).join(' | ')}`);
+}, { allowPageErrors: FEHLER });
+
+function pageErrorsOhneTooltip(s) {
+  return s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e));
+}
+
+run();

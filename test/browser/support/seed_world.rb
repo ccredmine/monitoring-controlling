@@ -1,0 +1,178 @@
+# frozen_string_literal: true
+
+# Synthetische Testwelt fuer die Browser-Tests von Monitoring & Controlling (nur im Wegwerf-Stapel!).
+#
+# Aufruf (durch test/browser/run.sh):
+#   docker exec -i <redmine-container> bash -lc 'cd /usr/src/redmine && bin/rails runner -' < seed_world.rb
+#
+# Voraussetzung: die Konten admin, manager, entwickler, reporter und ohnerechte aus seed/test-accounts.yml
+# existieren (Seed der Testumgebung). Das Skript ist wiederholbar: Projekte, Rollen, Benutzer und Versionen werden nur
+# angelegt, wenn es sie nicht gibt; die Tickets und Zeitbuchungen der mc-ui-Projekte werden bei jedem Lauf geloescht und
+# neu angelegt (Faelligkeiten sind relativ zu heute). Mails werden nicht zugestellt. Alle Daten sind erfunden,
+# Adressen nur unter example.test.
+#
+# Welt (Tickets M1..M6, S1, S2 wie in test/test_helper.rb der Ruby-Tests, ohne die verborgenen/archivierten Projekte):
+#   mc-ui            "[mc-ui] Hauptprojekt"   Module Tickets, Zeiterfassung, M&C; Tracker 1 und 2 der Installation
+#   mc-ui-sub        "[mc-ui] Unterprojekt"   Unterprojekt von mc-ui
+#   mc-ui-leer       "[mc-ui] Leer"           Modul aktiv, keine Tickets (F15, F18, F21)
+#   mc-ui-undatiert  "[mc-ui] Undatiert"      Modul aktiv, ein Ticket ohne Faelligkeit (F18 mit Tickets)
+#   mc-ui-modul      "[mc-ui] Modul"          Modul NICHT aktiv (F02: Aktivieren/Deaktivieren durch den Test)
+#   T = heute
+#   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
+#              M4 Typ2 "In Bearbeitung"(zweiter offener Status) ohne Faelligkeit, nicht zugewiesen
+#              M5 Typ1 geschlossen T+7 1.0h Berta | M6 Typ2 offen T+6 5.0h Anna, Unterticket von M2
+#   mc-ui-sub: S1 Typ1 offen T-2 3.0h Berta vB | S2 Typ1 geschlossen ohne Faelligkeit, nicht zugewiesen
+#   => 8 Tickets, 5 offen, 3 geschlossen, 2 ueberfaellig (M1, S1), 5 mit und 3 ohne Faelligkeit
+#   Zeitbuchungen (Stunden, Tag, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 1.0 T-2 Projekt mc-ui | 2.5 T-1 M2 | 0.5 T M5
+# Mitglieder: manager mit Rolle "[mc-ui] voll" (alle drei Rechte, Tickets ansehen, Projekt bearbeiten) in allen mc-ui-Projekten;
+#   entwickler mit "[mc-ui] nur Tasks" (nur das Tasks-Recht) in mc-ui; reporter und ohnerechte sind in keinem Projekt Mitglied.
+#   Bearbeiter der Tickets: die erfundenen Konten "Anna Alpha" (mc_ui_anna) und "Berta Beta" (mc_ui_berta),
+#   mit Zufallskennwort (niemand meldet sich damit an).
+
+require 'securerandom'
+
+ActionMailer::Base.perform_deliveries = false
+admin = User.find_by!(login: 'admin')
+User.current = admin
+
+# Die Browser-Tests (F27) stellen die Sprache eines Kontos kurz um und danach zurueck. Bricht ein Lauf dazwischen ab,
+# bliebe das Konto in der falschen Sprache. Deshalb steht die Sprache der Testkonten nach dem Seed immer auf Englisch.
+User.where(login: %w[admin manager entwickler reporter ohnerechte]).where.not(language: 'en').update_all(language: 'en')
+
+trackers = Tracker.sorted.to_a
+raise 'Es werden mindestens zwei Tracker erwartet' if trackers.size < 2
+
+tr1, tr2 = trackers
+statuses = IssueStatus.sorted.to_a
+st_new = statuses.find { |s| !s.is_closed? }
+st_work = statuses.reject(&:is_closed?)[1]
+st_closed = statuses.find(&:is_closed?)
+prio = IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.active.sorted.first
+
+MC_PERMS = %i[view_home_monitoring_controlling view_mc_time_mgmt_project view_mc_human_resource_mgmt_project].freeze
+
+def mc_role(name, perms)
+  role = Role.find_by(name: name) || Role.new(name: name)
+  role.permissions = perms
+  role.issues_visibility = 'all'
+  role.users_visibility = 'all'
+  role.assignable = true
+  role.save!
+  role
+end
+
+full = mc_role('[mc-ui] voll', MC_PERMS + %i[view_issues edit_project])
+only_tasks = mc_role('[mc-ui] nur Tasks', %i[view_home_monitoring_controlling view_issues])
+member = mc_role('[mc-ui] Mitglied', %i[view_issues])
+
+def mc_user(login, first, last)
+  user = User.find_by(login: login)
+  return user if user
+
+  pw = SecureRandom.hex(16)
+  user = User.new(login: login, firstname: first, lastname: last, mail: "#{login.tr('_', '-')}@example.test",
+                  language: 'en', password: pw, password_confirmation: pw)
+  user.mail_notification = 'none'
+  user.save!
+  user
+end
+
+anna = mc_user('mc_ui_anna', 'Anna', 'Alpha')
+berta = mc_user('mc_ui_berta', 'Berta', 'Beta')
+
+def mc_project(name, identifier, modules:, parent: nil, trackers:)
+  project = Project.find_by(identifier: identifier)
+  unless project
+    project = Project.new(name: name, identifier: identifier, is_public: false)
+    project.trackers = trackers
+    project.enabled_module_names = modules
+    project.parent = parent if parent
+    project.save!
+  end
+  project
+end
+
+base_modules = %w[issue_tracking time_tracking]
+mc_modules = base_modules + %w[monitoring_controlling_project]
+main = mc_project('[mc-ui] Hauptprojekt', 'mc-ui', modules: mc_modules, trackers: [tr1, tr2])
+sub = mc_project('[mc-ui] Unterprojekt', 'mc-ui-sub', modules: mc_modules, parent: main, trackers: [tr1, tr2])
+leer = mc_project('[mc-ui] Leer', 'mc-ui-leer', modules: mc_modules, trackers: [tr1, tr2])
+undat = mc_project('[mc-ui] Undatiert', 'mc-ui-undatiert', modules: mc_modules, trackers: [tr1, tr2])
+modul = mc_project('[mc-ui] Modul', 'mc-ui-modul', modules: base_modules, trackers: [tr1, tr2])
+projects = [main, sub, leer, undat, modul]
+ids = projects.map(&:id)
+
+# Ausgangszustand von mc-ui-modul: Modul aus (ein abgebrochener Lauf von F02 soll Folgelaeufe nicht stoeren)
+modul.enabled_module_names = base_modules
+modul.save!
+
+# Mitgliedschaften (idempotent)
+def mc_member(user, project, role)
+  m = Member.find_by(user_id: user.id, project_id: project.id)
+  if m
+    m.role_ids = [role.id]
+    m.save!
+  else
+    Member.create!(user: user, project: project, roles: [role])
+  end
+end
+
+manager = User.find_by!(login: 'manager')
+entwickler = User.find_by!(login: 'entwickler')
+projects.each { |p| mc_member(manager, p, full) }
+mc_member(entwickler, main, only_tasks)
+[main, sub, undat].each { |p| mc_member(anna, p, member) }
+[main, sub, undat].each { |p| mc_member(berta, p, member) }
+
+# Tickets und Zeitbuchungen neu aufbauen
+TimeEntry.where(project_id: ids).delete_all
+Issue.where(project_id: ids).order(id: :desc).to_a.each { |i| Issue.find_by(id: i.id)&.destroy }
+Version.where(project_id: ids).where('name LIKE ?', '[mc-ui]%').each { |v| v.destroy if v.fixed_issues.empty? }
+
+today = Date.today
+va = Version.find_by(project_id: main.id, name: '[mc-ui] Version A') ||
+     Version.create!(project: main, name: '[mc-ui] Version A', effective_date: today + 10, status: 'open')
+vb = Version.find_by(project_id: sub.id, name: '[mc-ui] Version B') ||
+     Version.create!(project: sub, name: '[mc-ui] Version B', effective_date: today + 20, status: 'open')
+Version.where(id: va.id).update_all(effective_date: today + 10)
+Version.where(id: vb.id).update_all(effective_date: today + 20)
+
+def mc_issue(project, name, tracker, status, author:, due: nil, est: nil, assignee: nil, version: nil, parent: nil)
+  today = Date.today
+  issue = Issue.new(project: project, subject: "[mc-ui] #{name}", tracker: tracker, author: author,
+                    priority: IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.active.first)
+  issue.status = IssueStatus.sorted.to_a.find { |s| !s.is_closed? }
+  issue.assigned_to = assignee
+  issue.fixed_version = version
+  issue.parent_issue_id = parent.id if parent
+  issue.save!
+  # Werte direkt setzen, damit Redmines Ableitung vom Elternticket sie nicht ueberschreibt
+  Issue.where(id: issue.id).update_all(status_id: status.id, due_date: (due && today + due), start_date: nil, estimated_hours: est)
+  issue.reload
+end
+
+m1 = mc_issue(main, 'M1', tr1, st_new, author: admin, due: -5, est: 4.0, assignee: anna, version: va)
+m2 = mc_issue(main, 'M2', tr2, st_new, author: admin, due: 3, est: 6.0, assignee: anna, version: va)
+m3 = mc_issue(main, 'M3', tr1, st_closed, author: admin, due: -10, est: 2.0, assignee: berta)
+m4 = mc_issue(main, 'M4', tr2, st_work, author: admin)
+m5 = mc_issue(main, 'M5', tr1, st_closed, author: admin, due: 7, est: 1.0, assignee: berta)
+m6 = mc_issue(main, 'M6', tr2, st_new, author: admin, due: 6, est: 5.0, assignee: anna, parent: m2)
+Issue.where(id: m2.id).update_all(due_date: today + 3, estimated_hours: 6.0, start_date: nil)
+s1 = mc_issue(sub, 'S1', tr1, st_new, author: admin, due: -2, est: 3.0, assignee: berta, version: vb)
+s2 = mc_issue(sub, 'S2', tr1, st_closed, author: admin)
+mc_issue(undat, 'U1', tr1, st_new, author: admin)
+
+def mc_time(project, issue, hours, days, user)
+  TimeEntry.create!(project: project, issue: issue, user: user, hours: hours, spent_on: Date.today + days,
+                    activity: TimeEntryActivity.active.first || TimeEntryActivity.first)
+end
+
+mc_time(main, m1, 2.0, -8, admin)
+mc_time(main, m3, 3.0, -6, admin)
+mc_time(sub, s1, 1.5, -4, admin)
+mc_time(main, nil, 1.0, -2, admin)
+mc_time(main, m2, 2.5, -1, admin)
+mc_time(main, m5, 0.5, 0, admin)
+
+puts "mc-ui: #{Issue.where(project_id: ids).count} Tickets, #{TimeEntry.where(project_id: ids).count} Zeitbuchungen, " \
+     "Tracker #{tr1.name} / #{tr2.name}, Status #{st_new.name} / #{st_work&.name} / #{st_closed.name}"
