@@ -233,6 +233,20 @@ test('F15 F06 - Projekt ohne Tickets (Leer): nur der Fortschrittsbalken, Hinweis
   assert.equal(pageErrorsOhneTooltip(s).length, 0, `unerwartete Fehler: ${pageErrorsOhneTooltip(s).join(' | ')}`);
 }, { allowPageErrors: FEHLER });
 
+test('F15 - Q09: Oberprojekt ohne eigene Tickets (Eltern), Ticket nur im Unterprojekt (Kind): Diagramme statt "No issues were found." auf Aufgaben- und Personal-Seite', async (s) => {
+  const { page } = s;
+  await s.open('tasks', 'mc-ui-eltern', { charts: 7 });   // Q09: vorher Hinweis und nur der Fortschrittsbalken
+  await page.waitForTimeout(1200);
+  assert.equal(await page.locator('#errorExplanation').count(), 0);
+  assert.equal((await page.locator('#content .central_charts h2').first().innerText()).trim(), 'Tasks by Statuses - 1 task(s), 0 overdue(s)');
+  const ids = (await s.charts()).map((c) => c.id);
+  assert.ok(ids.includes('container') && ids.includes('progressbar'), `Diagramme: ${ids.join(', ')}`);
+  await s.open('hr', 'mc-ui-eltern', { charts: 2 });
+  assert.equal(await page.locator('#errorExplanation').count(), 0);
+  assert.equal(await page.locator('#content .central_charts h2').count(), 1);
+  assert.ok(!s.pageErrors.some((e) => HC13_FEHLER.test(e)), 'kein Highcharts-Fehler 13 (Container sind jetzt da)');
+}, { allowPageErrors: FEHLER });
+
 test('F22 F23 - Q11: numerische Projekt-ID in der Adresse liefert 200 mit gleichem Fortschrittsbalken (vorher 500); unbekannte Kennung zeigt Redmines 404-Seite', async (s) => {
   const { page } = s;
   // numerische ID des Hauptprojekts aus der Projektliste des Ticket-Filters (Redmine: /queries/filter)

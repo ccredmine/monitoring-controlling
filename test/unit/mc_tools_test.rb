@@ -44,11 +44,21 @@ class McToolsTest < McUnitTest
                  tools.subProjects("#{@main.id} OR 1=1").map(&:id).sort
   end
 
-  def test_F26_issue_where_mit_textliste_zaehlt_nur_die_erste_id
+  def test_F26_return_id_list_ist_ein_array_aus_zahlen_in_derselben_reihenfolge
+    # Q09: echte ID-Liste (Array), gleiche Projekte und Reihenfolge wie return_ids
+    ids = tools.return_id_list(@main.id)
+    assert_kind_of Array, ids
+    assert(ids.all?(Integer))
+    assert_equal ids.join(', '), tools.return_ids(@main.id)
+    assert_equal [@main, @sub, @subsub, @hidden, @archived, @closed].map(&:id), ids
+    assert_equal [@subsub.id], tools.return_id_list(@subsub.id)
+  end
+
+  def test_F26_issue_where_mit_id_liste_zaehlt_den_ganzen_baum
     list = tools.return_ids(@main.id)
-    # Ist-Verhalten (Q09): Issue.where(project_id: ["a, b, c"]) wird zu project_id = a
-    assert_equal 6, Issue.where(project_id: [list]).count
-    assert_equal 12, Issue.where(project_id: list.split(', ').map(&:to_i)).count
+    # Q09: vorher Issue.where(project_id: ["a, b, c"]) = project_id = a (6 Tickets); mit Array 12
+    assert_equal 12, Issue.where(project_id: tools.return_id_list(@main.id)).count
+    assert_equal 6, Issue.where(project_id: [list]).count, 'der Text als Einzelwert zählt weiterhin nur das erste Projekt (Grund der Korrektur)'
     assert_equal 12, Issue.find_by_sql("select * from issues where project_id in (#{list})").size
   end
 

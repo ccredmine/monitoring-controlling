@@ -10,13 +10,14 @@ class HomeMonitoringControllingProjectController < ApplicationController
     
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects
-    stringSqlProjectsSubProjects = tool.return_ids(@project.id)
+    projectIds = tool.return_id_list(@project.id)
+    stringSqlProjectsSubProjects = projectIds.join(', ')
     
     @projects_subprojects = Project.find_by_sql("select * from projects where id in (#{stringSqlProjectsSubProjects});")
     @all_project_issues = Issue.find_by_sql("select * from issues where project_id in (#{stringSqlProjectsSubProjects});")
     
     # total issues from the project and subprojects
-    @totalIssues = Issue.where(:project_id => [stringSqlProjectsSubProjects]).count
+    @totalIssues = Issue.where(:project_id => projectIds).count
     
     #get count of issues by category
     @issuesbycategory = IssueStatus.find_by_sql(["select trackers.name, trackers.position, count(*) as totalbycategory,

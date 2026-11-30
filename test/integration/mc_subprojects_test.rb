@@ -41,11 +41,11 @@ class McSubprojectsTest < McIntegrationTest
     assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 12 task(s), 3 overdue(s)'
   end
 
-  def test_F26_gezaehlter_nenner_ist_nur_das_hauptprojekt_auf_allen_seiten
-    # Ist-Verhalten (Q09): @totalIssues = 6 (nur mc-main) statt 12
+  def test_F26_gezaehlter_nenner_ist_der_ganze_baum_auf_allen_seiten
+    # Q09: vorher @totalIssues = 6 (nur mc-main, Text statt ID-Liste), jetzt 12 (ganzer Baum, wie die übrigen Zahlen)
     %i[tasks time hr].each do |page|
       mc_get(page, user: mc_actor(:all))
-      assert_equal 6, mc_assign(:totalIssues), "Seite #{page}"
+      assert_equal 12, mc_assign(:totalIssues), "Seite #{page}"
     end
   end
 
@@ -68,11 +68,15 @@ class McSubprojectsTest < McIntegrationTest
     assert_not_includes response.body, '"Anna"'
   end
 
-  def test_F26_unterprojekt_ohne_eigene_tickets_im_oberprojekt_nur_fortschrittsbalken
+  def test_F26_unterprojekt_ohne_eigene_tickets_im_oberprojekt_zeigt_diagramme_und_fortschrittsbalken
+    # Q09: vorher nur Fortschrittsbalken und "No issues were found."; jetzt auch die Diagramme
     eltern = mc_project('[mc] Eltern', 'mc-eltern')
     kind = mc_project('[mc] Kind', 'mc-kind', parent: eltern)
     mc_issue(kind, 'K1', TRACKER_BUG, STATUS_CLOSED)
     mc_get(:tasks, eltern, user: @mc_admin)
+    assert_select '#errorExplanation', 0
+    assert_select 'div#container', 1
+    assert_equal 1, mc_assign(:totalIssues)
     assert_equal [0.0], mc_series('To be delivered').last
     assert_equal [1.0], mc_series('Delivered').last
   end

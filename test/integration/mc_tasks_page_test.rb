@@ -195,13 +195,15 @@ class McTasksPageTest < McIntegrationTest
     assert_includes mc_squash, mc_squash('data: [["New", 2], ["Assigned", 0], ["Resolved", 0], ["Feedback", 0], ["Closed", 1], ["Rejected", 0]]')
   end
 
-  def test_F09_prozent_nenner_ist_nur_das_hauptprojekt
+  def test_F09_prozent_nenner_ist_der_ganze_baum
     get_tasks
-    # Ist-Verhalten (Q09): @totalIssues zählt nur das Hauptprojekt (6 statt 12), Prozentspalte bleibt unbenutzt
-    assert_equal 6, mc_assign(:totalIssues)
+    # Q09: vorher @totalIssues = 6 (nur das Hauptprojekt) und Prozentspalte 133.33 für "New" (8 von 6);
+    # jetzt 12 und 66.67 (die Prozentspalte bleibt ungenutzt, die Torte rechnet im Browser)
+    assert_equal 12, mc_assign(:totalIssues)
     new_status = mc_assign(:statuses).find { |s| s.name == 'New' }
     assert_equal 8, new_status.totalissues.to_i
-    assert_in_delta 133.33, new_status.percent.to_f, 0.01
+    assert_in_delta 66.67, new_status.percent.to_f, 0.01
+    assert_in_delta 100.0, mc_assign(:statuses).sum { |s| s.percent.to_f }, 0.01
   end
 
   # F10 ----------------------------------------------------------------------
@@ -342,16 +344,19 @@ class McTasksPageTest < McIntegrationTest
     assert_nil mc_assign(:statuses)
   end
 
-  def test_F15_oberprojekt_ohne_eigene_tickets_zeigt_hinweis_trotz_tickets_im_unterprojekt
-    # Ist-Verhalten (Q09): @totalIssues zählt nur das Hauptprojekt
+  def test_F15_oberprojekt_ohne_eigene_tickets_zeigt_diagramme_wegen_tickets_im_unterprojekt
+    # Q09: vorher "No issues were found." (@totalIssues zählte nur das Hauptprojekt), jetzt die Diagramme des Baums
     eltern = mc_project('[mc] Eltern', 'mc-eltern')
     kind = mc_project('[mc] Kind', 'mc-kind', parent: eltern)
     mc_issue(kind, 'K1', TRACKER_BUG, STATUS_NEW)
     mc_get(:tasks, eltern, user: @mc_admin)
     assert_response :success
-    assert_select '#errorExplanation', text: 'No issues were found.'
-    assert_select 'div#container', 0
-    # der Fortschrittsbalken kennt das Ticket im Unterprojekt trotzdem
+    assert_select '#errorExplanation', 0
+    assert_select 'div#container', 1
+    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 1 task(s), 0 overdue(s)'
+    assert_equal 1, mc_assign(:totalIssues)
+    assert_equal 1, mc_assign(:statuses).find { |s| s.name == 'New' }.totalissues.to_i
+    assert_in_delta 100.0, mc_assign(:statuses).find { |s| s.name == 'New' }.percent.to_f, 0.01
     assert_equal [1.0], mc_series('To be delivered').last
   end
 

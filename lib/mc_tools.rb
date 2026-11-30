@@ -16,16 +16,19 @@ class McTools
      Project.find_by_sql("select * from projects where parent_id = #{id.to_i}")
   end
     
-  # return an array with the project and subprojects IDs
-  def return_ids(id)       
-     array = Array.new
-     array.push(id)  
-     subprojects = subProjects(id)
-     subprojects.each do |project|     
-      array.push(return_ids(project.id))
+  # return an array of Integer IDs: the project and all its subprojects (depth first, via parent_id)
+  def return_id_list(id)
+     ids = [id]
+     subProjects(id).each do |project|
+      ids.concat(return_id_list(project.id))
      end
-      
-     return array.inspect.gsub("[","").gsub("]","").gsub("\\","").gsub("\"","")
+     ids
+  end
+
+  # return the same IDs as comma separated text for SQL "IN (...)" clauses, e.g. "5, 7, 9"
+  # (do NOT use it in Issue.where(project_id: [...]): a text is not an ID list, see return_id_list)
+  def return_ids(id)
+     return_id_list(id).join(', ')
   end
 
   # return total of tasks with closed flag false

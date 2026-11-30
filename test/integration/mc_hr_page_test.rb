@@ -131,16 +131,17 @@ class McHrPageTest < McIntegrationTest
     assert_includes response.body, "renderTo: 'containerStackedBar'"
   end
 
-  def test_F21_oberprojekt_ohne_eigene_tickets_hinweis_trotz_tickets_im_unterprojekt
-    # Ist-Verhalten (Q09): @totalIssues zählt nur das Hauptprojekt
+  def test_F21_oberprojekt_ohne_eigene_tickets_zeigt_diagramme_wegen_tickets_im_unterprojekt
+    # Q09: vorher Hinweis "No issues were found." (@totalIssues zählte nur das Hauptprojekt), jetzt die Diagramme
     eltern = mc_project('[mc] Eltern', 'mc-eltern')
     kind = mc_project('[mc] Kind', 'mc-kind', parent: eltern)
     User.add_to_project(@anna, kind, Role.find_by!(name: '[mc] Mitglied'))
     mc_issue(kind, 'K1', TRACKER_BUG, STATUS_NEW, assignee: @anna)
     mc_get(:hr, eltern, user: @mc_admin)
-    assert_select '#errorExplanation', text: 'No issues were found.'
-    assert_select 'div#containerColumnBar', 0
-    assert_equal 0, mc_assign(:totalIssues)
+    assert_select '#errorExplanation', 0
+    assert_select 'div#containerColumnBar', 1
+    assert_select 'div#containerStackedBar', 1
+    assert_equal 1, mc_assign(:totalIssues)
     # die Skripte kennen den Bearbeiter aus dem Unterprojekt
     assert_equal ['Anna'], categories_of('containerColumnBar')
   end

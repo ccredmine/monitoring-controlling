@@ -16,6 +16,8 @@
 #   mc-ui-sub        "[mc-ui] Unterprojekt"   Unterprojekt von mc-ui
 #   mc-ui-leer       "[mc-ui] Leer"           Modul aktiv, keine Tickets (F15, F18, F21)
 #   mc-ui-undatiert  "[mc-ui] Undatiert"      Modul aktiv, ein Ticket ohne Faelligkeit (F18 mit Tickets)
+#   mc-ui-eltern     "[mc-ui] Eltern"       Modul aktiv, keine eigenen Tickets (Q09: Oberprojekt mit Ticket nur im Unterprojekt)
+#   mc-ui-kind       "[mc-ui] Kind"         Unterprojekt von mc-ui-eltern, ein Ticket K1 (offen, T+4, 2.0h, Anna)
 #   mc-ui-modul      "[mc-ui] Modul"          Modul NICHT aktiv (F02: Aktivieren/Deaktivieren durch den Test)
 #   T = heute
 #   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
@@ -98,8 +100,10 @@ main = mc_project('[mc-ui] Hauptprojekt', 'mc-ui', modules: mc_modules, trackers
 sub = mc_project('[mc-ui] Unterprojekt', 'mc-ui-sub', modules: mc_modules, parent: main, trackers: [tr1, tr2])
 leer = mc_project('[mc-ui] Leer', 'mc-ui-leer', modules: mc_modules, trackers: [tr1, tr2])
 undat = mc_project('[mc-ui] Undatiert', 'mc-ui-undatiert', modules: mc_modules, trackers: [tr1, tr2])
+eltern = mc_project('[mc-ui] Eltern', 'mc-ui-eltern', modules: mc_modules, trackers: [tr1, tr2])
+kind = mc_project('[mc-ui] Kind', 'mc-ui-kind', modules: mc_modules, parent: eltern, trackers: [tr1, tr2])
 modul = mc_project('[mc-ui] Modul', 'mc-ui-modul', modules: base_modules, trackers: [tr1, tr2])
-projects = [main, sub, leer, undat, modul]
+projects = [main, sub, leer, undat, eltern, kind, modul]
 ids = projects.map(&:id)
 
 # Ausgangszustand von mc-ui-modul: Modul aus (ein abgebrochener Lauf von F02 soll Folgelaeufe nicht stoeren)
@@ -121,7 +125,7 @@ manager = User.find_by!(login: 'manager')
 entwickler = User.find_by!(login: 'entwickler')
 projects.each { |p| mc_member(manager, p, full) }
 mc_member(entwickler, main, only_tasks)
-[main, sub, undat].each { |p| mc_member(anna, p, member) }
+[main, sub, undat, kind].each { |p| mc_member(anna, p, member) }
 [main, sub, undat].each { |p| mc_member(berta, p, member) }
 
 # Tickets und Zeitbuchungen neu aufbauen
@@ -161,6 +165,7 @@ Issue.where(id: m2.id).update_all(due_date: today + 3, estimated_hours: 6.0, sta
 s1 = mc_issue(sub, 'S1', tr1, st_new, author: admin, due: -2, est: 3.0, assignee: berta, version: vb)
 s2 = mc_issue(sub, 'S2', tr1, st_closed, author: admin)
 mc_issue(undat, 'U1', tr1, st_new, author: admin)
+mc_issue(kind, 'K1', tr1, st_new, author: admin, due: 4, est: 2.0, assignee: anna)
 
 def mc_time(project, issue, hours, days, user)
   TimeEntry.create!(project: project, issue: issue, user: user, hours: hours, spent_on: Date.today + days,

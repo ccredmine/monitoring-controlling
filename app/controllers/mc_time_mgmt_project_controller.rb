@@ -10,10 +10,11 @@ class McTimeMgmtProjectController < ApplicationController
     
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects
-    stringSqlProjectsSubProjects = tool.return_ids(@project.id)   
+    projectIds = tool.return_id_list(@project.id)
+    stringSqlProjectsSubProjects = projectIds.join(', ')
     
     # total issues from the project and subprojects
-    @totalIssues = Issue.where(:project_id => [stringSqlProjectsSubProjects]).count
+    @totalIssues = Issue.where(:project_id => projectIds).count
 
 
     @issuesSpentHours = Issue.find_by_sql("select issues.due_date, sum(issues.estimated_hours) as estimated_hours,

@@ -10,10 +10,11 @@ class McHumanResourceMgmtProjectController < ApplicationController
     
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects
-    stringSqlProjectsSubProjects = tool.return_ids(@project.id)    
+    projectIds = tool.return_id_list(@project.id)
+    stringSqlProjectsSubProjects = projectIds.join(', ')
     
     # total issues from the project and subprojects
-    @totalIssues = Issue.where(:project_id => [stringSqlProjectsSubProjects]).count
+    @totalIssues = Issue.where(:project_id => projectIds).count
 
     @statusesByAssigneds = Issue.find_by_sql("select assigned_to_id, (select firstname from users where id = assigned_to_id) as assigned_first_name, (select lastname from users where id = assigned_to_id) as assigned_last_name,
                                               issue_statuses.id, issue_statuses.name, 
