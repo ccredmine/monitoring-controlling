@@ -1,0 +1,188 @@
+# frozen_string_literal: true
+
+require File.expand_path('../test_helper', __dir__)
+
+# F22 bis F25: Projektkennung, numerische ID, Rechteprüfung (403) und anonymer Zugriff (302).
+# Browser-Anteil: Aussehen der 403-/404-/500-Seiten ist in der Testumgebung nicht aussagekräftig
+# (dort zeigt die Rails-Debug-Seite), das prüft die Browserstufe in der Produktionsumgebung.
+class McAccessTest < McIntegrationTest
+  ALL_PAGES = %i[tasks time hr].freeze
+
+  # F22 ----------------------------------------------------------------------
+
+  def test_F22_unbekannte_kennung_404_fuer_alle_seiten_angemeldet
+    ALL_PAGES.each do |page|
+      mc_get(page, 'gibtsnicht', user: mc_actor(:all))
+      assert_response :not_found, "Seite #{page}"
+    end
+  end
+
+  def test_F22_unbekannte_kennung_404_anonym_vor_der_rechtepruefung
+    # Ist-Verhalten: find_project läuft vor authorize, daher 404 statt Weiterleitung auf die Anmeldung
+    ALL_PAGES.each do |page|
+      mc_get(page, 'gibtsnicht')
+      assert_response :not_found, "Seite #{page}"
+    end
+  end
+
+  def test_F22_unbekannte_kennung_ohne_redmine_404_seite
+    # Ist-Verhalten: find_project (Plugin) hat kein rescue und ruft render_404 nicht auf;
+    # die Ausnahme wird von Rails zu 404 gemacht (Debug-Seite in der Testumgebung).
+    mc_get(:tasks, 'gibtsnicht', user: @mc_admin)
+    assert_response :not_found
+    assert_select 'div#errorExplanation', 0
+  end
+
+  # F23 ----------------------------------------------------------------------
+
+  def test_F23_numerische_id_ergibt_500_auf_allen_seiten
+    ALL_PAGES.each do |page|
+      mc_get(page, @main.id.to_s, user: mc_actor(:all))
+      # Ist-Verhalten (Q11): find_project findet das Projekt über die Nummer, danach liefert
+      # Project.find_by_identifier(<Nummer>) nil und @project.id wirft NoMethodError
+      assert_response 500, "Seite #{page}"
+    end
+  end
+
+  def test_F23_numerische_id_ohne_recht_ist_403_vor_dem_fehler
+    mc_get(:tasks, @main.id.to_s, user: mc_actor(:none))
+    assert_response :forbidden
+    mc_get(:time, @main.id.to_s, user: mc_actor(:tasks))
+    assert_response :forbidden
+  end
+
+  def test_F23_numerische_id_anonym_wird_zur_anmeldung_geleitet
+    mc_get(:hr, @main.id.to_s)
+    assert_response :redirect
+    assert_match(%r{/login\?back_url=}, response.location)
+  end
+
+  def test_F23_kennung_funktioniert_gleiche_seite
+    mc_get(:time, 'mc-main', user: mc_actor(:all))
+    assert_response :success
+  end
+
+  # F24 ----------------------------------------------------------------------
+
+  def test_F24_rechtematrix_jedes_recht_gilt_nur_fuer_die_eigene_seite
+    { all: ALL_PAGES, tasks: [:tasks], time: [:time], hr: [:hr], none: [] }.each do |actor, allowed|
+      ALL_PAGES.each do |page|
+        mc_get(page, user: mc_actor(actor))
+        if allowed.include?(page)
+          assert_response :success, "#{actor} darf #{page}"
+        else
+          assert_response :forbidden, "#{actor} darf #{page} nicht"
+        end
+      end
+    end
+  end
+
+  def test_F24_nur_tasks_recht_menueleiste_verlinkt_gesperrte_seiten_trotzdem
+    # Ist-Verhalten: die Leiste zeigt alle drei Links unabhängig von den Einzelrechten (Klick -> 403)
+    mc_get(:tasks, user: mc_actor(:tasks))
+    assert_response :success
+    assert_select 'nav#menu li a', 3
+    assert_select 'nav#menu a[href=?]', '/mc_time_mgmt_project/index/mc-main'
+    get '/mc_time_mgmt_project/index/mc-main'
+    assert_response :forbidden
+  end
+
+  def test_F24_projekt_ohne_aktives_modul_403_auch_fuer_admin
+    ohne = mc_project('[mc] Ohne Modul', 'mc-nomod', modules: %w[issue_tracking])
+    ALL_PAGES.each do |page|
+      mc_get(page, ohne, user: @mc_admin)
+      assert_response :forbidden, "Seite #{page}"
+    end
+  end
+
+  def test_F24_archiviertes_projekt_403_mit_hinweis_auch_fuer_admin
+    ALL_PAGES.each do |page|
+      mc_get(page, @archived, user: @mc_admin)
+      assert_response :forbidden, "Seite #{page}"
+      assert_select '#errorExplanation', text: /archived/
+    end
+  end
+
+  def test_F24_geschlossenes_projekt_403_auch_fuer_admin
+    # Ist-Verhalten (Q20): die Rechte sind nicht als read markiert, deshalb sperrt auch der Status geschlossen
+    ALL_PAGES.each do |page|
+      mc_get(page, @closed, user: @mc_admin)
+      assert_response :forbidden, "Seite #{page}"
+    end
+  end
+
+  def test_F24_geschlossenes_projekt_403_auch_fuer_mitglied_mit_allen_rechten
+    User.add_to_project(mc_actor(:all), @closed, mc_actor(:all).mc_role)
+    mc_get(:tasks, @closed, user: mc_actor(:all))
+    assert_response :forbidden
+  end
+
+  def test_F24_nichtmitglied_angemeldet_403_im_oeffentlichen_projekt
+    ALL_PAGES.each do |page|
+      mc_get(page, user: mc_outsider)
+      assert_response :forbidden, "Seite #{page}"
+    end
+  end
+
+  def test_F24_nichtmitglieder_rolle_mit_recht_darf_seite_sehen
+    Role.non_member.add_permission!(PERM_TASKS)
+    mc_get(:tasks, user: mc_outsider)
+    assert_response :success
+    mc_get(:time, user: mc_outsider)
+    assert_response :forbidden
+  end
+
+  def test_F24_nichtmitglied_im_nicht_oeffentlichen_projekt_403_auch_mit_nichtmitglieder_recht
+    Role.non_member.add_permission!(PERM_TASKS)
+    mc_get(:tasks, @hidden, user: mc_outsider)
+    assert_response :forbidden
+  end
+
+  def test_F24_admin_sieht_alle_drei_seiten
+    ALL_PAGES.each do |page|
+      mc_get(page, user: @mc_admin)
+      assert_response :success, "Seite #{page}"
+    end
+  end
+
+  # F25 ----------------------------------------------------------------------
+
+  def test_F25_anonym_wird_auf_die_anmeldung_geleitet
+    ALL_PAGES.each do |page|
+      mc_get(page)
+      assert_response :redirect, "Seite #{page}"
+      assert_match(%r{\Ahttp://www\.example\.com/login\?back_url=}, response.location)
+      back = CGI.unescape(response.location.split('back_url=', 2).last)
+      assert_equal "http://www.example.com#{mc_path(page)}", back
+    end
+  end
+
+  def test_F25_anonym_bei_pflichtanmeldung_ebenfalls_umgeleitet
+    old = Setting.login_required
+    Setting.login_required = '1'
+    begin
+      mc_get(:tasks)
+      assert_response :redirect
+      assert_match(%r{/login}, response.location)
+    ensure
+      Setting.login_required = old
+    end
+  end
+
+  def test_F25_anonymenrolle_mit_recht_zeigt_seite_im_oeffentlichen_projekt
+    Role.anonymous.add_permission!(PERM_TASKS)
+    mc_get(:tasks)
+    assert_response :success
+    assert_select 'h2', text: /Tasks by Statuses/
+    # andere Seiten bleiben gesperrt: Anonymen wird zur Anmeldung umgeleitet
+    mc_get(:time)
+    assert_response :redirect
+  end
+
+  def test_F25_anonymenrolle_mit_recht_nicht_im_nicht_oeffentlichen_projekt
+    Role.anonymous.add_permission!(PERM_TASKS)
+    mc_get(:tasks, @hidden)
+    assert_response :redirect
+    assert_match(%r{/login}, response.location)
+  end
+end
