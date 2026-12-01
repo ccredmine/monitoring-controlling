@@ -10,7 +10,7 @@ class McRegistrationTest < McIntegrationTest
 
   def test_F01_ladetest_plugin_registriert_mit_version
     plugin = Redmine::Plugin.find(:redmine_monitoring_controlling)
-    assert_equal '0.1.1', plugin.version
+    assert_equal RedmineMonitoringControlling::VERSION, plugin.version
     # Redmine verlangt Verzeichnisname = Plugin-ID
     assert_equal 'redmine_monitoring_controlling', File.basename(File.expand_path('../..', __dir__))
   end
@@ -21,7 +21,7 @@ class McRegistrationTest < McIntegrationTest
     assert_equal 'Alexander Monteiro', plugin.author
     assert_equal 'https://github.com/leanderkretschmer', plugin.author_url
     assert_equal PLUGIN_URL, plugin.url
-    assert_equal '0.1.1', plugin.version
+    assert_equal RedmineMonitoringControlling::VERSION, plugin.version
     # zweisprachige Beschreibung (pt und en)
     assert_includes plugin.description, 'Este plugin foi criado para auxiliar no Monitoramento e Controle dos projetos'
     assert_includes plugin.description, 'This plugin is a graphic tool to Monitoring and Controlling projects on redmine.'
@@ -52,7 +52,7 @@ class McRegistrationTest < McIntegrationTest
       assert_select 'td.name span.name', text: 'Redmine (Monitoring & Controlling | Monitoramento & Controle)'
       assert_select 'td.name span.description', text: /This plugin is a graphic tool to Monitoring and Controlling/
       assert_select 'td.author a[href=?]', 'https://github.com/leanderkretschmer', text: 'Alexander Monteiro'
-      assert_select 'td.version', text: '0.1.1'
+      assert_select 'td.version', text: RedmineMonitoringControlling::VERSION
       assert_select 'td.name span.url a[href=?]', PLUGIN_URL
       assert_select 'td.configure a', 0
     end

@@ -21,7 +21,7 @@ test('F01 - Admin-Pluginliste: Eintrag mit Autor, Version, Plugin-URL, zweisprac
   const autor = row.locator('td.author a');
   assert.equal((await autor.innerText()).trim(), 'Alexander Monteiro');
   assert.equal(await autor.getAttribute('href'), 'https://github.com/leanderkretschmer');
-  assert.equal((await row.locator('td.version').innerText()).trim(), '0.1.1');
+  assert.equal((await row.locator('td.version').innerText()).trim(), '0.2.0');
   const plugin = row.locator('td.name span.url a');
   assert.equal(await plugin.getAttribute('href'), 'https://github.com/ccredmine/monitoring-controlling.git');
   // Ist: die Settings-Zeile in init.rb ist auskommentiert, daher kein Konfigurieren-Link

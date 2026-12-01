@@ -2,6 +2,9 @@
 
 require 'redmine'
 
+# Namensraum und VERSION (einzige Quelle der Version)
+require_relative 'lib/redmine_monitoring_controlling'
+
 Redmine::Plugin.register :redmine_monitoring_controlling do
   name 'Redmine (Monitoring & Controlling | Monitoramento & Controle)'
   author 'Alexander Monteiro'
@@ -9,7 +12,7 @@ Redmine::Plugin.register :redmine_monitoring_controlling do
   description 'Este plugin foi criado para auxiliar no Monitoramento e Controle dos projetos no redmine através de uma ' \
               "visualização gráfica das tarefas e sua execução.\n\n               " \
               'This plugin is a graphic tool to Monitoring and Controlling projects on redmine.'
-  version '0.1.1'
+  version RedmineMonitoringControlling::VERSION
   url 'https://github.com/ccredmine/monitoring-controlling.git'
   requires_redmine version_or_higher: '6.1.0'
 
