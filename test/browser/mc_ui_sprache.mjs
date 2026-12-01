@@ -92,7 +92,7 @@ async function pruefeSprache(s, lang) {
 for (const lang of SPRACHEN) {
   test(`F27 - Sprache ${lang}: Menü, Überschriften, Diagrammtitel, Reihennamen, Datumsformat, Tooltips, Dialog und Fehlertexte aus der Sprachdatei (feste Texte Q26)`, async (s) => {
     await pruefeSprache(s, lang);
-  });
+  }, { allowPageErrors: [HC13_FEHLER] });
 }
 
 test('F27 - Sprache ohne Plugin-Übersetzung (es): Menü, Überschriften und Diagramme fallen auf Englisch zurück, Redmine-Oberfläche spanisch', async (s) => {

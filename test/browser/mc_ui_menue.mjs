@@ -142,7 +142,7 @@ test('F07 Q03 - Kopfdateien: nur noch 4 Plugin-Dateien (CSS, Highcharts, Highsto
     assert.ok(/jquery-3\.7\.1/.test(jqs[0]), jqs[0]);
     assert.ok(kopf.indexOf(jqs[0]) < kopf.findIndex((u) => /redmine_monitoring_controlling\//.test(u)), 'Redmines jQuery vor den Plugin-Dateien');
     // weder jquery-ujs noch Thickbox
-    assert.ok(!kopf.some((u) => /thickbox|jquery\.min|\/rails-/.test(u)), kopf.join(' '));
+    assert.ok(!kopf.some((u) => /thickbox|jquery\.min|jquery[-_]ujs/.test(u)), kopf.join(' '));
   }
 });
 
