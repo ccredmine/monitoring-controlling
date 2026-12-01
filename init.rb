@@ -17,9 +17,10 @@ Redmine::Plugin.register :redmine_monitoring_controlling do
   #          :partial => 'settings/redmine_monitoring_controlling_settings'
 
   project_module :monitoring_controlling_project do
-    permission :view_home_monitoring_controlling, { home_monitoring_controlling_project: [:index] }
-    permission :view_mc_time_mgmt_project, { mc_time_mgmt_project: [:index] }
-    permission :view_mc_human_resource_mgmt_project, { mc_human_resource_mgmt_project: [:index] }
+    permission :view_home_monitoring_controlling, { home_monitoring_controlling_project: [:index] },
+               require: :member, read: true
+    permission :view_mc_time_mgmt_project, { mc_time_mgmt_project: [:index] }, require: :member, read: true
+    permission :view_mc_human_resource_mgmt_project, { mc_human_resource_mgmt_project: [:index] }, require: :member, read: true
   end
 
   menu :project_menu, :redmine_monitoring_controlling, { controller: 'home_monitoring_controlling_project', action: 'index' },

@@ -35,9 +35,10 @@ ActionMailer::Base.perform_deliveries = true
 #   @subsub:   SS1 Bug New - - unzugewiesen
 #   @nomod:    NM1 Bug New T-4 7.0 unzugewiesen
 #   => 13 Tickets im Baum, davon fliessen je nach Benutzer nur die Tickets der Projekte ein, in denen er das Seitenrecht hat
-#   und in denen das Modul aktiv ist (Q02): Administrator 10 (M*, S*, SS1, H1; 7 offen, 3 geschlossen, 3 überfällig M1 S1 H1,
-#   7 mit und 3 ohne Fälligkeit); die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod,
-#   NICHT in @hidden) 9 (M*, S*, SS1; 6 offen, 3 geschlossen, 2 überfällig, 6 mit und 3 ohne Fälligkeit).
+#   und in denen das Modul aktiv ist (Q02): Administrator 11 (M*, S*, SS1, H1, CL1; 8 offen, 3 geschlossen, 3 überfällig M1 S1 H1,
+#   8 mit und 3 ohne Fälligkeit; das geschlossene @closed zählt seit K7/Q20 mit, die Rechte sind read: true);
+#   die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod, NICHT in @hidden) 10
+#   (M*, S*, SS1, CL1; 7 offen, 3 geschlossen, 2 überfällig, 7 mit und 3 ohne Fälligkeit).
 #
 # Sichtbarkeitsbaum (Q06, eigener Baum, damit die Zahlen oben unverändert bleiben): @vis "mc-sicht" mit Unterprojekt @vis_sub
 # "mc-sicht-sub" (beide öffentlich, Modul aktiv). Mitglieder: Anna und Berta (Bearbeiter), @vis_all (Rolle "alle Tickets"),

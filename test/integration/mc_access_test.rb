@@ -52,7 +52,7 @@ class McAccessTest < McIntegrationTest
     nach_kennung = [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
     mc_get(:tasks, @main.id.to_s, user: mc_actor(:all))
     assert_equal nach_kennung, [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
-    assert_equal [6.0], mc_series('To be delivered').last
+    assert_equal [7.0], mc_series('To be delivered').last
     assert_equal [3.0], mc_series('Delivered').last
   end
 
@@ -122,18 +122,22 @@ class McAccessTest < McIntegrationTest
     end
   end
 
-  def test_F24_geschlossenes_projekt_403_auch_fuer_admin
-    # Ist-Verhalten (Q20): die Rechte sind nicht als read markiert, deshalb sperrt auch der Status geschlossen
+  def test_F24_geschlossenes_projekt_zeigt_die_seiten_auch_dem_admin
+    # Q20: die Rechte sind `read: true`, deshalb gelten sie auch im Status geschlossen (vorher 403, archiviert bleibt 403)
     ALL_PAGES.each do |page|
       mc_get(page, @closed, user: @mc_admin)
-      assert_response :forbidden, "Seite #{page}"
+      assert_response :success, "Seite #{page}"
     end
   end
 
-  def test_F24_geschlossenes_projekt_403_auch_fuer_mitglied_mit_allen_rechten
+  def test_F24_geschlossenes_projekt_zeigt_die_seiten_dem_mitglied_mit_allen_rechten
     # (mc_actor ist schon Mitglied von mc-closed)
-    mc_get(:tasks, @closed, user: mc_actor(:all))
-    assert_response :forbidden
+    ALL_PAGES.each do |page|
+      mc_get(page, @closed, user: mc_actor(:all))
+      assert_response :success, "Seite #{page}"
+    end
+    mc_get(:time, @closed, user: mc_actor(:tasks))
+    assert_response :forbidden, 'ohne das Recht der Seite weiter 403'
   end
 
   def test_F24_nichtmitglied_angemeldet_403_im_oeffentlichen_projekt
@@ -149,6 +153,21 @@ class McAccessTest < McIntegrationTest
     assert_response :success
     mc_get(:time, user: mc_outsider)
     assert_response :forbidden
+  end
+
+  # Q20: die Rechte verlangen `require: :member`; die Rolle "Nichtmitglied" bekommt sie nicht mehr angeboten. Ein früher
+  # gespeichertes Recht gilt trotzdem weiter (Role#allowed_permissions liest die gespeicherte Liste, setable_permissions wirkt
+  # nur auf die Rollenmaske): der Admin muss die Haken selbst entfernen.
+  def test_F24_gespeichertes_recht_der_nichtmitglieder_rolle_bleibt_wirksam
+    Role.non_member.add_permission!(PERM_TASKS)
+    assert_not_includes Role.non_member.setable_permissions.map(&:name), PERM_TASKS, 'wird in der Rolle nicht mehr angeboten'
+    assert Role.non_member.reload.has_permission?(PERM_TASKS), 'gespeichert'
+    assert Role.non_member.allowed_to?(PERM_TASKS), 'Role#allowed_to?'
+    assert mc_outsider.allowed_to?(PERM_TASKS, @main), 'User#allowed_to?'
+    mc_get(:tasks, user: mc_outsider)
+    assert_response :success
+    mc_get(:tasks, @closed, user: mc_outsider)
+    assert_response :success, 'auch im geschlossenen Projekt'
   end
 
   def test_F24_nichtmitglied_im_nicht_oeffentlichen_projekt_403_auch_mit_nichtmitglieder_recht
@@ -196,6 +215,17 @@ class McAccessTest < McIntegrationTest
     # andere Seiten bleiben gesperrt: Anonymen wird zur Anmeldung umgeleitet
     mc_get(:time)
     assert_response :redirect
+  end
+
+  def test_F25_gespeichertes_recht_der_anonymenrolle_bleibt_wirksam
+    # Q20: `require: :member` nimmt die Rechte aus der Rollenmaske von "Anonym", ein gespeichertes Recht gilt weiter
+    Role.anonymous.add_permission!(PERM_TASKS)
+    assert_not_includes Role.anonymous.setable_permissions.map(&:name), PERM_TASKS
+    assert Role.anonymous.allowed_to?(PERM_TASKS)
+    mc_get(:tasks)
+    assert_response :success
+    mc_get(:tasks, @closed)
+    assert_response :success, 'auch im geschlossenen Projekt'
   end
 
   def test_F25_anonymenrolle_mit_recht_nicht_im_nicht_oeffentlichen_projekt
