@@ -62,7 +62,7 @@ class McAccessTest < McIntegrationTest
     end
   end
 
-  def test_F23_numerische_id_ohne_recht_ist_403_vor_dem_fehler
+  def test_F23_numerische_id_ohne_recht_ist_403
     mc_get(:tasks, @main.id.to_s, user: mc_actor(:none))
     assert_response :forbidden
     mc_get(:time, @main.id.to_s, user: mc_actor(:tasks))

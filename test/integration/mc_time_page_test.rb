@@ -121,11 +121,13 @@ class McTimePageTest < McIntegrationTest
   end
 
   def test_F17_ticket_ohne_version_und_ticket_nach_versionsdatum_zaehlen_nicht
-    # M1 hat Version A, Fälligkeit vor Versionsdatum; ein Ticket mit Fälligkeit nach dem Versionsdatum fällt heraus
+    # ein Ticket ohne Zielversion und ein Ticket mit Fälligkeit nach dem Versionsdatum (Version A: T+10) fallen heraus
+    ohne = mc_issue(@main, 'OhneVersion', TRACKER_BUG, STATUS_NEW, due: -3, est: 50.0)
     spaet = mc_issue(@main, 'Spaet', TRACKER_BUG, STATUS_NEW, due: 15, est: 100.0, version: @va)
+    assert_nil ohne.fixed_version_id
+    assert_equal @va.id, spaet.fixed_version_id
     get_time
     assert_equal [10.0, 3.0, 8.0], mc_series('Estimated').last
-    assert spaet.persisted?
   end
 
   def test_F17_versionsname_wird_nicht_maskiert_ausgegeben

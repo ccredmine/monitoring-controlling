@@ -75,14 +75,15 @@ class McHrPageTest < McIntegrationTest
 
   # F20 ----------------------------------------------------------------------
 
-  def test_F20_je_status_eine_reihe_in_status_reihenfolge
+  def test_F20_je_status_eine_reihe_und_bearbeiter_als_kategorien
     get_hr
     assert_includes response.body, "renderTo: 'containerStackedBar'"
     assert_includes response.body, "type: 'bar'"
     assert_includes response.body, "text: 'Assignee and issues by situation'"
     assert_includes response.body, "stacking: 'normal'"
     names = response.body.scan(/name:\s*'([^']*)',\s*data:\s*\[\s*\[&quot;/).flatten
-    # Ist-Verhalten: die Reihenfolge der Reihen ist die der Datenbankabfrage, nicht die Status-Position
+    # Die Reihenfolge der Reihen ist die der Datenbankabfrage, nicht die Status-Position; geprüft wird nur,
+    # dass es je Status genau eine Reihe gibt (verglichen werden die sortierten Namen)
     assert_equal STATUS_NAMES.sort, names.sort
     assert_equal 6, names.size
     assert_equal %w[unassigned Anna Berta], categories_of('containerStackedBar')

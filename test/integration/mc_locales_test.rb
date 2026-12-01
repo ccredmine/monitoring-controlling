@@ -125,10 +125,11 @@ class McLocalesTest < McIntegrationTest
     end
   end
 
-  def test_F27_sprache_ohne_plugindatei_faellt_auf_anzeigesprache_zurueck
+  def test_F27_sprache_ohne_plugindatei_seite_antwortet_mit_200
     mc_language(mc_actor(:all), 'es')
     mc_get(:tasks, user: mc_actor(:all))
-    # Verhalten für Sprachen ohne Plugin-Datei: nur festgestellt, dass die Seite nicht abbricht (200)
+    # Geprüft wird nur, dass die Seite für eine Sprache ohne Plugin-Datei nicht abbricht (200);
+    # welche Texte stattdessen erscheinen, wird hier nicht festgestellt
     assert_response :success
   end
 
