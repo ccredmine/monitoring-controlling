@@ -103,7 +103,8 @@ class McToolsTest < McUnitTest
     # Q09: vorher Issue.where(project_id: ["a, b, c"]) = project_id = a (6 Tickets); mit Array alle Tickets des Baums
     # Q02: Administrator 10 (ohne archiviert, geschlossen, ohne Modul)
     assert_equal 10, Issue.where(project_id: ids).count
-    assert_equal 6, Issue.where(project_id: [list]).count, 'der Text als Einzelwert zählt weiterhin nur das erste Projekt (Grund der Korrektur)'
+    assert_equal 6, Issue.where(project_id: [list]).count,
+                 'der Text als Einzelwert zählt weiterhin nur das erste Projekt (Grund der Korrektur)'
     assert_equal 10, Issue.find_by_sql("select * from issues where project_id in (#{list})").size
   end
 

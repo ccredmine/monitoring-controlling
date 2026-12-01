@@ -23,8 +23,9 @@
 #                    Nutzer mc_ui_xss (Vorname = Angriffstext, 30 Zeichen), Gruppe mit Skriptende im Gruppennamen,
 #                    Version mit Angriffstext als Namen; Tickets X1 (Nutzer, Version), X2 (Gruppe), X3 (Tracker mit Angriffstext, Nutzer)
 #                    (Q19) Projektname mit Link, Fettschrift, "&" und Rueckstrich; der Statusname wird im Test umbenannt
-#   mc-ui-privat     "[mc-ui] Privat"       Modul aktiv; Sichtbarkeit (Q06, Q14): Hauptprojekt mit einem oeffentlichen Ticket PR1 (T+1) und einem
-#                    privaten PR2 (T+2); Unterprojekt mc-ui-privat-sub mit PS1 (T+3), PS2 (ohne Faelligkeit) und privatem PS3 (T+4).
+#   mc-ui-privat     "[mc-ui] Privat"       Modul aktiv; Sichtbarkeit (Q06, Q14): Hauptprojekt mit einem oeffentlichen Ticket PR1 (T+1)
+#                    und einem privaten PR2 (T+2); Unterprojekt mc-ui-privat-sub mit PS1 (T+3), PS2 (ohne Faelligkeit)
+#                    und privatem PS3 (T+4).
 #                    manager sieht alle 5, entwickler (Rolle "[mc-ui] Tasks ohne Private", nur nicht private Tickets) 3 (PR1, PS1, PS2).
 #   T = heute
 #   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
@@ -33,7 +34,8 @@
 #   mc-ui-sub: S1 Typ1 offen T-2 3.0h Berta vB | S2 Typ1 geschlossen ohne Faelligkeit, nicht zugewiesen
 #   => 8 Tickets, 5 offen, 3 geschlossen, 2 ueberfaellig (M1, S1), 5 mit und 3 ohne Faelligkeit
 #   Zeitbuchungen (Stunden, Tag, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 1.0 T-2 Projekt mc-ui | 2.5 T-1 M2 | 0.5 T M5
-# Mitglieder: manager mit Rolle "[mc-ui] voll" (alle drei Rechte, Tickets und Zeitbuchungen ansehen, Projekt bearbeiten) in allen mc-ui-Projekten;
+# Mitglieder: manager mit Rolle "[mc-ui] voll" (alle drei Rechte, Tickets und Zeitbuchungen ansehen, Projekt bearbeiten) in allen
+#   mc-ui-Projekten;
 #   entwickler mit "[mc-ui] nur Tasks" (nur das Tasks-Recht) in mc-ui; reporter und ohnerechte sind in keinem Projekt Mitglied.
 #   Bearbeiter der Tickets: die erfundenen Konten "Anna Alpha" (mc_ui_anna) und "Berta Beta" (mc_ui_berta),
 #   mit Zufallskennwort (niemand meldet sich damit an).
@@ -62,9 +64,9 @@ statuses = IssueStatus.sorted.to_a
 st_new = statuses.find { |s| !s.is_closed? }
 st_work = statuses.reject(&:is_closed?)[1]
 st_closed = statuses.find(&:is_closed?)
-prio = IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.active.sorted.first
+IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.active.sorted.first
 
-MC_PERMS = %i[view_home_monitoring_controlling view_mc_time_mgmt_project view_mc_human_resource_mgmt_project].freeze
+MC_PERMS = [:view_home_monitoring_controlling, :view_mc_time_mgmt_project, :view_mc_human_resource_mgmt_project].freeze
 
 def mc_role(name, perms, issues_visibility: 'all')
   role = Role.find_by(name: name) || Role.new(name: name)
@@ -76,10 +78,10 @@ def mc_role(name, perms, issues_visibility: 'all')
   role
 end
 
-full = mc_role('[mc-ui] voll', MC_PERMS + %i[view_issues view_time_entries edit_project])
-only_tasks = mc_role('[mc-ui] nur Tasks', %i[view_home_monitoring_controlling view_issues])
-member = mc_role('[mc-ui] Mitglied', %i[view_issues])
-ohne_private = mc_role('[mc-ui] Tasks ohne Private', %i[view_home_monitoring_controlling view_issues], issues_visibility: 'default')
+full = mc_role('[mc-ui] voll', MC_PERMS + [:view_issues, :view_time_entries, :edit_project])
+only_tasks = mc_role('[mc-ui] nur Tasks', [:view_home_monitoring_controlling, :view_issues])
+member = mc_role('[mc-ui] Mitglied', [:view_issues])
+ohne_private = mc_role('[mc-ui] Tasks ohne Private', [:view_home_monitoring_controlling, :view_issues], issues_visibility: 'default')
 
 def mc_user(login, first, last)
   user = User.find_by(login: login)
@@ -104,12 +106,13 @@ XSS_VERSION = '</script><svg onload=alert(3)>'
 XSS_TRACKER = '</script><svg onload=alert(6)>'
 XSS_PROJEKT = '[mc-ui] <a href="javascript:alert(4)">x</a> <b>fett</b> & Test\\'
 raise 'Angriffstext fuer den Vornamen hat nicht 30 Zeichen' unless XSS_USER.length == 30
+
 xss_user = mc_user('mc_ui_xss', XSS_USER, 'Angriff')
 xss_group = Group.find_by(lastname: XSS_GROUP) || Group.create!(lastname: XSS_GROUP)
 # Tracker mit Angriffstext: erscheint nur dort, wo Tickets mit ihm existieren (mc-ui-xss), die Zahlen der anderen Projekte bleiben
 xss_tracker = Tracker.find_by(name: XSS_TRACKER) || Tracker.create!(name: XSS_TRACKER, default_status: st_new)
 
-def mc_project(name, identifier, modules:, parent: nil, trackers:)
+def mc_project(name, identifier, modules:, trackers:, parent: nil)
   project = Project.find_by(identifier: identifier)
   unless project
     project = Project.new(name: name, identifier: identifier, is_public: false)
@@ -170,7 +173,7 @@ Member.find_by(user_id: xss_group.id, project_id: xss.id) || Member.create!(prin
 # Tickets und Zeitbuchungen neu aufbauen
 TimeEntry.where(project_id: ids).delete_all
 Issue.where(project_id: ids).order(id: :desc).to_a.each { |i| Issue.find_by(id: i.id)&.destroy }
-Version.where(project_id: ids).where('name LIKE ?', '[mc-ui]%').each { |v| v.destroy if v.fixed_issues.empty? }
+Version.where(project_id: ids).where('name LIKE ?', '[mc-ui]%').find_each { |v| v.destroy if v.fixed_issues.empty? }
 
 today = Date.today
 va = Version.find_by(project_id: main.id, name: '[mc-ui] Version A') ||
@@ -194,19 +197,19 @@ def mc_issue(project, name, tracker, status, author:, due: nil, est: nil, assign
   issue.parent_issue_id = parent.id if parent
   issue.save!
   # Werte direkt setzen, damit Redmines Ableitung vom Elternticket sie nicht ueberschreibt
-  Issue.where(id: issue.id).update_all(status_id: status.id, due_date: (due && today + due), start_date: nil, estimated_hours: est)
+  Issue.where(id: issue.id).update_all(status_id: status.id, due_date: due && (today + due), start_date: nil, estimated_hours: est)
   issue.reload
 end
 
 m1 = mc_issue(main, 'M1', tr1, st_new, author: admin, due: -5, est: 4.0, assignee: anna, version: va)
 m2 = mc_issue(main, 'M2', tr2, st_new, author: admin, due: 3, est: 6.0, assignee: anna, version: va)
 m3 = mc_issue(main, 'M3', tr1, st_closed, author: admin, due: -10, est: 2.0, assignee: berta)
-m4 = mc_issue(main, 'M4', tr2, st_work, author: admin)
+mc_issue(main, 'M4', tr2, st_work, author: admin)
 m5 = mc_issue(main, 'M5', tr1, st_closed, author: admin, due: 7, est: 1.0, assignee: berta)
-m6 = mc_issue(main, 'M6', tr2, st_new, author: admin, due: 6, est: 5.0, assignee: anna, parent: m2)
+mc_issue(main, 'M6', tr2, st_new, author: admin, due: 6, est: 5.0, assignee: anna, parent: m2)
 Issue.where(id: m2.id).update_all(due_date: today + 3, estimated_hours: 6.0, start_date: nil)
 s1 = mc_issue(sub, 'S1', tr1, st_new, author: admin, due: -2, est: 3.0, assignee: berta, version: vb)
-s2 = mc_issue(sub, 'S2', tr1, st_closed, author: admin)
+mc_issue(sub, 'S2', tr1, st_closed, author: admin)
 mc_issue(undat, 'U1', tr1, st_new, author: admin)
 mc_issue(kind, 'K1', tr1, st_new, author: admin, due: 4, est: 2.0, assignee: anna)
 mc_issue(xss, 'X1', tr1, st_new, author: admin, due: -3, est: 2.0, assignee: xss_user, version: vx)

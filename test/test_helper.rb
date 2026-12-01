@@ -74,11 +74,11 @@ module McTestWorld
 
   # Rolle -> Rechte (jede Rolle kann Tickets ansehen; die Rollen mit Zeit-Seite sehen auch Zeitbuchungen, Q07)
   ACTOR_PERMS = {
-    all: [PERM_TASKS, PERM_TIME, PERM_HR, :view_issues, :view_time_entries],
+    all:   [PERM_TASKS, PERM_TIME, PERM_HR, :view_issues, :view_time_entries],
     tasks: [PERM_TASKS, :view_issues],
-    time: [PERM_TIME, :view_issues, :view_time_entries],
-    hr: [PERM_HR, :view_issues],
-    none: [:view_issues]
+    time:  [PERM_TIME, :view_issues, :view_time_entries],
+    hr:    [PERM_HR, :view_issues],
+    none:  [:view_issues]
   }.freeze
 
   # Rollen des Sichtbarkeitsbaums (Q06): Name -> Ticketsichtbarkeit der Rolle (alle drei mit allen drei Seitenrechten)
@@ -87,8 +87,8 @@ module McTestWorld
   # Seite -> [Pfadanfang, Recht, Controllername]
   PAGES = {
     tasks: ['/home_monitoring_controlling_project/index', PERM_TASKS, 'home_monitoring_controlling_project'],
-    time: ['/mc_time_mgmt_project/index', PERM_TIME, 'mc_time_mgmt_project'],
-    hr: ['/mc_human_resource_project/index', PERM_HR, 'mc_human_resource_mgmt_project']
+    time:  ['/mc_time_mgmt_project/index', PERM_TIME, 'mc_time_mgmt_project'],
+    hr:    ['/mc_human_resource_project/index', PERM_HR, 'mc_human_resource_mgmt_project']
   }.freeze
 
   SETTING_KEYS = %w[default_issue_start_date_to_creation_date parent_issue_dates
@@ -204,7 +204,7 @@ module McTestWorld
   # due: Tage relativ zu heute (nil = ohne Fälligkeit); Status wird nach dem Anlegen direkt gesetzt
   def mc_issue(project, name, tracker, status, due: nil, est: nil, assignee: nil, version: nil, parent: nil, private: false)
     issue = Issue.generate!(project: project, subject: "[mc] #{name}", tracker_id: tracker, status_id: STATUS_NEW,
-                            author: @mc_admin, due_date: (due && @today + due), estimated_hours: est,
+                            author: @mc_admin, due_date: due && (@today + due), estimated_hours: est,
                             assigned_to: assignee, fixed_version: version, parent_issue_id: parent&.id,
                             is_private: private)
     issue.update_column(:status_id, status) unless status == STATUS_NEW

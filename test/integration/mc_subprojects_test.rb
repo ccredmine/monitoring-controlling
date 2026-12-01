@@ -39,7 +39,7 @@ class McSubprojectsTest < McIntegrationTest
     assert_select 'div#hiddenModalContentOverdue a', text: /\[mc\] H1/, count: 0
     assert_not_includes response.body, '[mc] H1'
     assert_not_includes response.body, '[mc] Version C'
-    %i[time hr].each do |page|
+    [:time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_not_includes response.body, '[mc] Version C', "Seite #{page}"
       assert_equal 9, mc_assign(:totalIssues), "Seite #{page}"
@@ -87,7 +87,7 @@ class McSubprojectsTest < McIntegrationTest
 
   def test_F26_gezaehlter_nenner_ist_der_ganze_baum_auf_allen_seiten
     # Q09: vorher @totalIssues = 6 (nur mc-main, Text statt ID-Liste), jetzt der berechtigte Baum (Q02: 9, wie die übrigen Zahlen)
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_equal 9, mc_assign(:totalIssues), "Seite #{page}"
     end

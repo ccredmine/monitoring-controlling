@@ -154,7 +154,7 @@ class McLocalesTest < McIntegrationTest
   # F28 ----------------------------------------------------------------------
 
   def test_F28_exportbibliothek_ist_auf_allen_seiten_eingebunden
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_match %r{/assets/plugin_assets/redmine_monitoring_controlling/exporting-[0-9a-f]+\.js}, response.body, page.to_s
     end
@@ -170,7 +170,8 @@ class McLocalesTest < McIntegrationTest
     js = File.read(File.expand_path('../../assets/javascripts/exporting.js', __dir__))
     # Ist-Verhalten (Q21): Voreinstellung des Exports ist ein fremder Server über http
     assert_includes js, 'http://export.highcharts.com/'
-    ['printButton', 'print:function', 'Download PNG image', 'Download JPEG image', 'Download PDF document', 'Download SVG vector image'].each do |label|
+    ['printButton', 'print:function', 'Download PNG image', 'Download JPEG image', 'Download PDF document',
+     'Download SVG vector image'].each do |label|
       assert_includes js, label
     end
   end

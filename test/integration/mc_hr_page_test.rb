@@ -50,7 +50,8 @@ class McHrPageTest < McIntegrationTest
   def test_F19_klick_oeffnet_ticketliste_des_bearbeiters
     get_hr
     assert_includes response.body,
-                    "window.open('../../projects/mc-main/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=*&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
+                    "window.open('../../projects/mc-main/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=*&f%5B%5D=assigned_to_id" \
+                    "&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
   end
 
   def test_F19_beschriftung_in_der_nutzersprache
@@ -129,7 +130,7 @@ class McHrPageTest < McIntegrationTest
       'New' => [1, 3, 1], 'Assigned' => [1, 0, 0], 'Resolved' => [0, 0, 0],
       'Feedback' => [0, 0, 0], 'Closed' => [1, 0, 2], 'Rejected' => [0, 0, 0]
     }
-    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    block = response.body[%r{renderTo: 'containerStackedBar'.*?</script>}m]
     series = block.scan(/name:\s*"([^"]*)",\s*data:\s*(\[[^\]]*\])/).to_h
     assert_equal counts.keys.sort, series.keys.sort
     counts.each do |name, values|
@@ -141,7 +142,7 @@ class McHrPageTest < McIntegrationTest
 
   def test_F20_stapeldaten_sind_nicht_html_maskiert
     get_hr
-    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    block = response.body[%r{renderTo: 'containerStackedBar'.*?</script>}m]
     assert block, 'Skript des gestapelten Balkens nicht gefunden'
     assert_not_includes block, '&quot;'
     assert_match(/data:\s*\[\{"y":\d+,"user_id":\d+,"issue_status_id":\d+\}/, block)
@@ -153,7 +154,7 @@ class McHrPageTest < McIntegrationTest
     IssueStatus.find_by!(name: 'Closed').update_column(:name, 'R&D')
     get_hr
     assert_not_includes response.body, '</script><svg'
-    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    block = response.body[%r{renderTo: 'containerStackedBar'.*?</script>}m]
     assert_includes block, %(name: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;",)
     assert_includes block, 'name: "R\\u0026D",'
     assert_not_includes block, '&amp;'
@@ -163,7 +164,8 @@ class McHrPageTest < McIntegrationTest
   def test_F20_klick_oeffnet_ticketliste_nach_status_und_bearbeiter
     get_hr
     assert_includes response.body,
-                    "v%5Bstatus_id%5D%5B%5D=' + event.point.config.issue_status_id + '&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
+                    "v%5Bstatus_id%5D%5B%5D=' + event.point.config.issue_status_id + '&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D" \
+                    "&v%5Bassigned_to_id%5D%5B%5D=' + event.point.config.user_id"
   end
 
   # F21 ----------------------------------------------------------------------
@@ -242,7 +244,11 @@ class McHrPageTest < McIntegrationTest
     assert_equal [0, @anna.id].sort, user_ids
     assert_equal 2, mc_assign(:totalIssues)
     assert_equal({ nil => 1, @anna.id => 1 },
-                 mc_assign(:statusesByAssigneds).group_by(&:assigned_to_id).transform_values { |r| r.sum { |x| x.totalassignedbystatuses.to_i } })
+                 mc_assign(:statusesByAssigneds).group_by(&:assigned_to_id).transform_values do |r|
+                   r.sum do |x|
+                     x.totalassignedbystatuses.to_i
+                   end
+                 end)
     assert_not_includes response.body, 'Carla'
     assert_not_includes response.body, 'Geheimgruppe'
     assert_not_includes response.body, "\"user_id\":#{@carla.id}"
@@ -272,7 +278,7 @@ class McHrPageTest < McIntegrationTest
     assert_equal 1, unassigned.sum { |r| r.totalassignedbystatuses.to_i }, 'nur P2 ist wirklich nicht zugewiesen'
     # Status "Closed" hat nur das Ticket von Carla (P4): keine Spalte, kein Segment
     closed = mc_assign(:statusesByAssigneds).select { |r| r.name == 'Closed' }
-    assert_equal 0, closed.sum { |r| r.totalassignedbystatuses.to_i }
+    assert_equal(0, closed.sum { |r| r.totalassignedbystatuses.to_i })
   end
 
   def test_F19_F20_nur_tickets_nicht_sichtbarer_bearbeiter_zeigt_den_hinweis

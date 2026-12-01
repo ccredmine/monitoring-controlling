@@ -19,7 +19,7 @@ class McTasksPageTest < McIntegrationTest
   # F05 ----------------------------------------------------------------------
 
   def test_F05_menueleiste_drei_links_auf_allen_seiten
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_response :success
       assert_select 'nav#menu ul li a', 3
@@ -40,7 +40,7 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F05_leiste_auch_ohne_tickets_vorhanden
     leer = mc_project('[mc] Leer', 'mc-leer')
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, leer, user: @mc_admin)
       assert_response :success
       assert_select 'nav#menu ul li a', 3
@@ -72,7 +72,7 @@ class McTasksPageTest < McIntegrationTest
   end
 
   def test_F06_fortschrittsbalken_auch_auf_zeit_und_personalseite
-    %i[time hr].each do |page|
+    [:time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_equal [6.0], mc_series('To be delivered').last, "Seite #{page}"
       assert_equal [3.0], mc_series('Delivered').last, "Seite #{page}"
@@ -109,17 +109,17 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F07_kopfdateien_werden_geladen
     get_tasks
-    head = response.body[/<head>.*<\/head>/m]
+    head = response.body[%r{<head>.*</head>}m]
     ASSETS['stylesheets'].each do |file|
-      assert_match(%r{href="#{asset_pattern(file).source}"}, head)
+      assert_match(/href="#{asset_pattern(file).source}"/, head)
     end
     ASSETS['javascripts'].each do |file|
-      assert_match(%r{src="#{asset_pattern(file).source}"}, head)
+      assert_match(/src="#{asset_pattern(file).source}"/, head)
     end
   end
 
   def test_F07_kopfdateien_auf_allen_drei_seiten
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       ASSETS.each do |dir, files|
         files.each do |file|
@@ -140,13 +140,14 @@ class McTasksPageTest < McIntegrationTest
   def test_F07_plugin_laedt_kein_eigenes_jquery_und_keine_thickbox
     # Q03/Q16/Q23: jQuery 1.7.1, jquery-ujs und Thickbox (Skript, Stylesheet, Ladebild) sind entfallen; die Seite nutzt Redmines jQuery
     get_tasks
-    head = response.body[/<head>.*<\/head>/m]
+    head = response.body[%r{<head>.*</head>}m]
     assert_match %r{/assets/jquery-3\.\d+\.\d+-ui-[0-9.]+-[a-f0-9]+\.js}, head, 'Redmine-jQuery fehlt'
     own = head.scan(%r{plugin_assets/redmine_monitoring_controlling/[^"]+})
     %w[jquery.min rails thickbox loadingAnimation].each do |name|
       assert own.none? { |u| u.include?(name) }, "#{name} wird noch geladen: #{own.inspect}"
     end
-    %w[javascripts/jquery.min.js javascripts/rails.js javascripts/thickbox.js stylesheets/thickbox.css images/loadingAnimation.gif].each do |file|
+    %w[javascripts/jquery.min.js javascripts/rails.js javascripts/thickbox.js stylesheets/thickbox.css
+       images/loadingAnimation.gif].each do |file|
       assert_not File.exist?(File.expand_path("../../assets/#{file}", __dir__)), "#{file} sollte entfallen sein"
     end
     assert_not_includes response.body, 'thickbox'
@@ -171,7 +172,8 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F08_ueberschrift_mit_anzahl_und_ueberfaelligen
     get_tasks
-    # Q02: 9 Tickets (mc-hidden, archiviert, geschlossen und ohne Modul zählen für dieses Mitglied nicht), 2 offene mit Fälligkeit vor heute (M1, S1)
+    # Q02: 9 Tickets (mc-hidden, archiviert, geschlossen und ohne Modul zählen für dieses Mitglied nicht),
+    # 2 offene mit Fälligkeit vor heute (M1, S1)
     assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 9 task(s), 2 overdue(s)'
   end
 
@@ -208,7 +210,8 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F09_status_ohne_tickets_haben_dennoch_eine_scheibe
     mc_get(:tasks, @sub, user: @mc_admin)
-    assert_includes mc_squash, mc_squash('data: [["New", 2], ["Assigned", 0], ["Resolved", 0], ["Feedback", 0], ["Closed", 1], ["Rejected", 0]]')
+    assert_includes mc_squash,
+                    mc_squash('data: [["New", 2], ["Assigned", 0], ["Resolved", 0], ["Feedback", 0], ["Closed", 1], ["Rejected", 0]]')
   end
 
   def test_F09_prozent_nenner_ist_der_ganze_baum
@@ -238,9 +241,10 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F10_klick_oeffnet_ticketliste_mit_statusfilter
     get_tasks
-    IssueStatus.all.each do |status|
+    IssueStatus.find_each do |status|
       assert_includes response.body,
-                      "window.open('../../projects/mc-main/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=%3D&v%5Bstatus_id%5D%5B%5D=#{status.id}&f%5B%5D=&c%5B%5D=status"
+                      "window.open('../../projects/mc-main/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=%3D" \
+                      "&v%5Bstatus_id%5D%5B%5D=#{status.id}&f%5B%5D=&c%5B%5D=status"
     end
   end
 
@@ -288,11 +292,12 @@ class McTasksPageTest < McIntegrationTest
     assert_includes mc_squash, mc_squash('["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;",6]')
     # die Reihe der Saeule heisst wie der Status
     assert_includes response.body, %(name: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",)
-    assert_includes mc_squash, mc_squash('categories: ["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;","Feature request"]')
+    assert_includes mc_squash,
+                    mc_squash('categories: ["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;","Feature request"]')
   end
 
   def test_F09_projektname_mit_hochkomma_kaufmannsund_und_rueckstrich_ist_gueltiger_text
-    @main.update_column(:name, %q(O'Neil & Co\\))
+    @main.update_column(:name, "O'Neil & Co\\")
     get_tasks
     # vorher: HTML-Maskierung ("O&#39;Neil &amp; Co") bzw. bei Rückstrich ungültiges JavaScript
     assert_includes response.body, %q(text: "O'Neil \\u0026 Co\\\\")
@@ -366,8 +371,8 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'div#hiddenModalContentOverdue a', 2
     links = css_select('div#hiddenModalContentOverdue a').map(&:text)
     assert_equal [@m1, @s1].map { |i| "#{i.id} - #{i.subject}" }, links
-    assert_equal ['5 day(s) late', '2 day(s) late'],
-                 css_select('div#hiddenModalContentOverdue span').map { |n| n.text.strip }
+    assert_equal(['5 day(s) late', '2 day(s) late'],
+                 css_select('div#hiddenModalContentOverdue span').map { |n| n.text.strip })
     assert_select 'div#hiddenModalContentOverdue a[href=?]', "/issues/#{@m1.id}"
   end
 

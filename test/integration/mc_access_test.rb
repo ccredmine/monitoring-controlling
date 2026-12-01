@@ -2,11 +2,12 @@
 
 require File.expand_path('../test_helper', __dir__)
 
-# F22 bis F25 (F22/F23 nach Q11: 404 über render_404, numerische ID 200): Projektkennung, numerische ID, Rechteprüfung (403) und anonymer Zugriff (302).
+# F22 bis F25 (F22/F23 nach Q11: 404 über render_404, numerische ID 200): Projektkennung, numerische ID, Rechteprüfung (403)
+# und anonymer Zugriff (302).
 # Browser-Anteil: Aussehen der 403-/404-/500-Seiten ist in der Testumgebung nicht aussagekräftig
 # (dort zeigt die Rails-Debug-Seite), das prüft die Browserstufe in der Produktionsumgebung.
 class McAccessTest < McIntegrationTest
-  ALL_PAGES = %i[tasks time hr].freeze
+  ALL_PAGES = [:tasks, :time, :hr].freeze
 
   # F22 ----------------------------------------------------------------------
 

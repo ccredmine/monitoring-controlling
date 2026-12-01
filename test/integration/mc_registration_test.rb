@@ -80,8 +80,8 @@ class McRegistrationTest < McIntegrationTest
   def test_F03_drei_rechte_sind_registriert
     {
       PERM_TASKS => 'home_monitoring_controlling_project/index',
-      PERM_TIME => 'mc_time_mgmt_project/index',
-      PERM_HR => 'mc_human_resource_mgmt_project/index'
+      PERM_TIME  => 'mc_time_mgmt_project/index',
+      PERM_HR    => 'mc_human_resource_mgmt_project/index'
     }.each do |name, action|
       perm = Redmine::AccessControl.permission(name)
       assert perm, "Recht #{name} fehlt"
@@ -137,7 +137,7 @@ class McRegistrationTest < McIntegrationTest
 
   def test_F04_menueeintrag_haengt_nur_am_recht_tasks
     # Ist-Verhalten: Nutzer nur mit Zeit- bzw. Personalrecht sehen den Reiter nicht
-    %i[time hr none].each do |name|
+    [:time, :hr, :none].each do |name|
       mc_login(mc_actor(name))
       get '/projects/mc-main'
       assert_response :success
@@ -163,7 +163,7 @@ class McRegistrationTest < McIntegrationTest
   end
 
   def test_F04_reiter_ist_auf_allen_drei_seiten_aktiv
-    %i[tasks time hr].each do |page|
+    [:tasks, :time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
       assert_response :success
       assert_select "#main-menu #{MENU_LINK}.selected", 1, "Reiter nicht aktiv auf Seite #{page}"
