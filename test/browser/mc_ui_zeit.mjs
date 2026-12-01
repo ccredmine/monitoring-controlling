@@ -97,7 +97,20 @@ test('F17 - Stunden je Version: Spline mit Quadraten (Soll) und Rauten (Ist), Ka
   assert.deepEqual(zeilen[1], ['[mc-ui] Version B', b]);
 }, { allowPageErrors: FEHLER });
 
-test('F17 - Tooltip der Versions-Spline: Standard-Tooltip mit beiden Reihen je Version (kein eigener Formatierer)', async (s) => {
+test('F17 - Q05: Versionsname mit Skriptende bleibt Text in der Achsenbeschriftung; kein Dialog, kein eingeschleustes Element', async (s) => {
+  const { page } = s;
+  const VERSION = '</script><svg onload=alert(3)>';
+  const heute = await zeitSeite(s, 'mc-ui-xss');
+  const c = await s.chart('containerSpentHoursByVersion');
+  assert.deepEqual(c.categories, [`${VERSION} <br/> ${strftime(addDays(heute, 15), '%Y/%m/%d')}`]);
+  assert.deepEqual(c.series.slice(0, 2).map((r) => [r.name, r.points.map((p) => p.y)]), [['Estimated', [2]], ['Executed', [0]]]);
+  assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
+  assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
+  assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'beide Diagramme sind gezeichnet');
+  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
+}, { allowPageErrors: FEHLER });
+
+test('F17 - Tooltip der Versions-Spline:Standard-Tooltip mit beiden Reihen je Version (kein eigener Formatierer)', async (s) => {
   const { page } = s;
   const heute = await zeitSeite(s);
   const a = strftime(addDays(heute, 10), '%Y/%m/%d');

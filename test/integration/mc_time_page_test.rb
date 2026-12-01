@@ -18,9 +18,9 @@ class McTimePageTest < McIntegrationTest
 
   # Texte der Kategorienachse eines Diagramms (Container-Name)
   def categories_of(container)
-    list = response.body[/renderTo: '#{container}'.*?categories:\s*\[(.*?)\]\s*,?\s*labels/m, 1]
+    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[.*?\])\s*,\s*labels/m, 1]
     assert list, "Achse von #{container} nicht gefunden"
-    list.scan(/"([^"]*)"/).flatten
+    JSON.parse(list)
   end
 
   # F16 ----------------------------------------------------------------------
@@ -130,11 +130,17 @@ class McTimePageTest < McIntegrationTest
     assert_equal [10.0, 3.0, 8.0], mc_series('Estimated').last
   end
 
-  def test_F17_versionsname_wird_nicht_maskiert_ausgegeben
-    @va.update_column(:name, 'V</script>X')
+  # Q05: der Versionsname darf den Skriptblock nicht verlassen, er bleibt als Text in der Achsenbeschriftung
+  def test_F17_versionsname_mit_skriptende_bleibt_text
+    @va.update_column(:name, ATTACK_TEXT)
     get_time
-    # Ist-Verhalten (Q05): .inspect.html_safe, der Name landet roh im Skript
-    assert_includes response.body, "\"V</script>X <br/> #{day(10)}\""
+    assert_not_includes response.body, '</script><svg'
+    assert_not_includes response.body, '<svg onload'
+    assert_includes response.body, '\\u003c/script\\u003e\\u003csvg onload=alert(1)\\u003e \\u003cbr/\\u003e'
+    assert_equal ["#{ATTACK_TEXT} <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}", "[mc] Version C <br/> #{day(30)}"],
+                 categories_of('containerSpentHoursByVersion')
+    # alle Skriptblöcke der Seite sind weiter geschlossen: gleich viele <script> wie </script>
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
   end
 
   # F18 ----------------------------------------------------------------------

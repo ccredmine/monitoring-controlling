@@ -19,11 +19,7 @@ $(document).ready(function() {
 			text: '<%=t :time_mgmt_label_title%>'
 		},
 		xAxis: {
-			categories: [
-							<% @issuesSpentHours.each do | issue | %>
-							  <%= issue.due_date.to_date.strftime(t(:default_date_format)).inspect.html_safe %>,
-							<%end%>
-						],
+			categories: <%= raw json_escape(@issuesSpentHours.map { |issue| issue.due_date.to_date.strftime(t(:default_date_format)) }.to_json) %>,
 
 						labels:{
 							enabled: true,
@@ -134,11 +130,7 @@ $(function () {
                 text: '<%=t :time_mgmt_version_label_title%>'
             },
             xAxis: {
-                categories: [
-							<% @spentHoursByVersion.each do | issue | %>
-							  <%= (issue.version+' <br/> '+issue.effective_date.to_date.strftime(t(:default_date_format))).inspect.html_safe %>,
-							<%end%>
-							],
+                categories: <%= raw json_escape(@spentHoursByVersion.map { |issue| issue.version + ' <br/> ' + issue.effective_date.to_date.strftime(t(:default_date_format)) }.to_json) %>,
 							labels: {
 			                    enabled: true
 			                    }
