@@ -25,7 +25,10 @@ class McTimeMgmtProjectController < ApplicationController
     # je Faelligkeitsdatum: geplante Stunden der Tickets ohne Elternticket, kumuliert bis zum Datum, und gebuchte Stunden bis zum Datum
     estimated_by_date = issues.where(parent_id: nil).where.not(due_date: nil)
                               .group(:due_date).order(:due_date).sum(:estimated_hours)
-    spent_by_day = TimeEntry.where(project_id: projectIds).group(:spent_on).sum(:hours)
+    # (Buchungen ohne Ticket und Buchungen auf sichtbare Tickets; Stunden auf nicht sichtbaren Tickets zaehlen nicht mit)
+    spent_by_day = TimeEntry.where(project_id: projectIds)
+                            .where("time_entries.issue_id IS NULL OR time_entries.issue_id IN (#{issues.select('issues.id').to_sql})")
+                            .group(:spent_on).sum(:hours)
     cumulated = 0.0
     @issuesSpentHours = estimated_by_date.map do |due_date, hours|
       cumulated += hours.to_f
