@@ -48,12 +48,12 @@ class McTools
 
   # return total of tasks with closed flag false
   # done tasks
-  def returnTotalOfClosedTasks(project_id)
-    countTasks(project_id, true)
-  end  
+  def returnTotalOfClosedTasks(project_id, permission, user = User.current)
+    countTasks(project_id, true, permission, user)
+  end
   # done tasks
-  def returnTotalOfOpenTasks(project_id)
-    countTasks(project_id, false)
+  def returnTotalOfOpenTasks(project_id, permission, user = User.current)
+    countTasks(project_id, false, permission, user)
   end
   
   private
