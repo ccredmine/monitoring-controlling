@@ -18,14 +18,19 @@ class McHumanResourceMgmtProjectController < ApplicationController
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
     issues = Issue.visible(User.current).where(project_id: projectIds)
 
-    # total issues from the project and subprojects
-    @totalIssues = issues.count
-
-    # Je Bearbeiter (nicht zugewiesen zuerst, dann nach Vor- und Nachname) und je Status die Zahl der sichtbaren Tickets
+    # Je Bearbeiter (nicht zugewiesen zuerst, dann nach Vor- und Nachname) und je Status die Zahl der sichtbaren Tickets.
+    # Bearbeiter erscheinen nur, wenn der Benutzer sie nach Principal.visible sehen darf (Rolle "Benutzer sichtbar": alle oder
+    # nur Mitglieder sichtbarer Projekte; gesperrte Konten sieht nur der Administrator). Tickets anderer Bearbeiter fliessen
+    # weder in Saeulen und Balken noch in "unassigned" ein ("unassigned" nur fuer wirklich nicht zugewiesene Tickets).
     counts = issues.group(:assigned_to_id, :status_id).count
-    assignee_ids = counts.keys.map(&:first).uniq
-    assignees = Principal.where(id: assignee_ids.compact).order(:firstname, :lastname, :id).index_by(&:id)
-    ordered_ids = (assignee_ids.include?(nil) ? [nil] : []) + assignees.keys + (assignee_ids.compact - assignees.keys)
+    assignee_ids = counts.keys.map(&:first).compact.uniq
+    assignees = Principal.visible(User.current).where(id: assignee_ids).order(:firstname, :lastname, :id).index_by(&:id)
+    counts = counts.select { |(assigned_to_id, _status_id), _count| assigned_to_id.nil? || assignees.key?(assigned_to_id) }
+
+    # total issues from the project and subprojects (nur die gezaehlten: ohne Tickets nicht sichtbarer Bearbeiter)
+    @totalIssues = counts.values.sum
+
+    ordered_ids = (counts.keys.any? { |(assigned_to_id, _status_id)| assigned_to_id.nil? } ? [nil] : []) + assignees.keys
     statuses = IssueStatus.order(:id).to_a
     @statusesByAssigneds = ordered_ids.flat_map do |assigned_to_id|
       assignee = assignees[assigned_to_id]

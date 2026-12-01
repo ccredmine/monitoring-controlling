@@ -196,4 +196,110 @@ class McHrPageTest < McIntegrationTest
     # die Skripte kennen den Bearbeiter aus dem Unterprojekt
     assert_equal ['Anna'], categories_of('containerColumnBar')
   end
+
+  # Q08: Bearbeiter nur, wenn Principal.visible sie liefert -------------------------
+
+  # Öffentliches Projekt "mc-personal" mit Anna als einziger sichtbarer Person. Carla und eine Gruppe sind nur Mitglied im
+  # nicht öffentlichen Projekt "mc-geheim" und werden per update_column als Bearbeiter gesetzt (wie nach einem Projektwechsel):
+  #   P1 Anna (New) | P2 niemand (New) | P3 Carla (New) | P4 Carla (Closed) | P5 Gruppe (New)
+  def personal_world
+    @personal = mc_project('[mc] Personal', 'mc-personal')
+    geheim = mc_project('[mc] Geheim', 'mc-geheim', public: false)
+    role = Role.find_by!(name: '[mc] Mitglied')
+    @carla = User.generate!(login: 'mc_carla', firstname: 'Carla', lastname: 'Geheim', mail: 'mc-carla@example.test', language: 'en')
+    @gruppe = Group.generate!(lastname: '[mc] Geheimgruppe')
+    User.add_to_project(@anna, @personal, role)
+    User.add_to_project(@carla, geheim, role)
+    Member.create!(project: geheim, principal: @gruppe, roles: [role])
+    mc_issue(@personal, 'P1', TRACKER_BUG, STATUS_NEW, assignee: @anna)
+    mc_issue(@personal, 'P2', TRACKER_BUG, STATUS_NEW)
+    mc_issue(@personal, 'P3', TRACKER_BUG, STATUS_NEW).update_column(:assigned_to_id, @carla.id)
+    mc_issue(@personal, 'P4', TRACKER_FEATURE, STATUS_CLOSED).update_column(:assigned_to_id, @carla.id)
+    mc_issue(@personal, 'P5', TRACKER_FEATURE, STATUS_NEW).update_column(:assigned_to_id, @gruppe.id)
+  end
+
+  def role_user(login, users_visibility)
+    role = Role.generate!(name: "[mc] #{login}", permissions: ACTOR_PERMS.fetch(:all), issues_visibility: 'all',
+                          users_visibility: users_visibility)
+    user = User.generate!(login: login, firstname: 'MC', lastname: login, mail: "#{login}@example.test",
+                          password: PASSWORD, password_confirmation: PASSWORD, language: 'en')
+    User.add_to_project(user, @personal, role)
+    user
+  end
+
+  def user_ids
+    response.body.scan(/"user_id":(\d+)/).flatten.map(&:to_i).uniq.sort
+  end
+
+  def test_F19_F20_bearbeiter_ausserhalb_der_sichtbaren_projekte_erscheinen_nicht
+    personal_world
+    viewer = role_user('mc_nurmitglieder', 'members_of_visible_projects')
+    get_hr(@personal, user: viewer)
+    # sichtbar sind: nicht zugewiesen (P2) und Anna (P1); Carla und die Gruppe nur im nicht sichtbaren Projekt
+    assert_equal %w[unassigned Anna], categories_of('containerColumnBar')
+    assert_equal %w[unassigned Anna], categories_of('containerStackedBar')
+    assert_includes mc_squash, mc_squash(%(data: [{"y":1,"user_id":0},{"y":1,"user_id":#{@anna.id}}]))
+    assert_equal [0, @anna.id].sort, user_ids
+    assert_equal 2, mc_assign(:totalIssues)
+    assert_equal({ nil => 1, @anna.id => 1 },
+                 mc_assign(:statusesByAssigneds).group_by(&:assigned_to_id).transform_values { |r| r.sum { |x| x.totalassignedbystatuses.to_i } })
+    assert_not_includes response.body, 'Carla'
+    assert_not_includes response.body, 'Geheimgruppe'
+    assert_not_includes response.body, "\"user_id\":#{@carla.id}"
+    assert_not_includes response.body, "\"user_id\":#{@gruppe.id}"
+  end
+
+  def test_F19_F20_administrator_und_rolle_alle_benutzer_sehen_alle_bearbeiter
+    personal_world
+    [@mc_admin, role_user('mc_alle', 'all')].each do |user|
+      get_hr(@personal, user: user)
+      cats = categories_of('containerColumnBar')
+      assert_equal 'unassigned', cats.first, user.login
+      assert_equal %w[Anna Carla], cats.select { |n| %w[Anna Carla].include?(n) }, user.login
+      assert_equal 4, cats.size, user.login
+      assert_includes cats, McTools.chart_text('[mc] Geheimgruppe')
+      assert_equal 5, mc_assign(:totalIssues), user.login
+      assert_equal [0, @anna.id, @carla.id, @gruppe.id].sort, user_ids
+      assert_includes mc_squash, mc_squash(%({"y":2,"user_id":#{@carla.id}}))
+    end
+  end
+
+  def test_F19_F20_tickets_nicht_sichtbarer_bearbeiter_zaehlen_nicht_als_unassigned
+    personal_world
+    viewer = role_user('mc_nurmitglieder', 'members_of_visible_projects')
+    get_hr(@personal, user: viewer)
+    unassigned = mc_assign(:statusesByAssigneds).select { |r| r.assigned_to_id.nil? }
+    assert_equal 1, unassigned.sum { |r| r.totalassignedbystatuses.to_i }, 'nur P2 ist wirklich nicht zugewiesen'
+    # Status "Closed" hat nur das Ticket von Carla (P4): keine Spalte, kein Segment
+    closed = mc_assign(:statusesByAssigneds).select { |r| r.name == 'Closed' }
+    assert_equal 0, closed.sum { |r| r.totalassignedbystatuses.to_i }
+  end
+
+  def test_F19_F20_nur_tickets_nicht_sichtbarer_bearbeiter_zeigt_den_hinweis
+    personal_world
+    nur_carla = mc_project('[mc] Nur Carla', 'mc-nur-carla')
+    User.add_to_project(@anna, nur_carla, Role.find_by!(name: '[mc] Mitglied'))
+    mc_issue(nur_carla, 'C1', TRACKER_BUG, STATUS_NEW).update_column(:assigned_to_id, @carla.id)
+    viewer = role_user('mc_nurmitglieder', 'members_of_visible_projects')
+    User.add_to_project(viewer, nur_carla, Role.find_by!(name: '[mc] mc_nurmitglieder'))
+    get_hr(nur_carla, user: viewer)
+    assert_equal 0, mc_assign(:totalIssues)
+    assert_select '#errorExplanation', text: 'No issues were found.'
+    assert_select 'div#containerColumnBar', 0
+    assert_not_includes response.body, 'Carla'
+    get_hr(nur_carla, user: @mc_admin)
+    assert_equal 1, mc_assign(:totalIssues)
+    assert_select '#errorExplanation', 0
+    assert_includes categories_of('containerColumnBar'), 'Carla'
+  end
+
+  def test_F19_F20_gesperrter_bearbeiter_ist_nur_fuer_den_administrator_sichtbar
+    # Principal.visible liefert für Nicht-Administratoren nur aktive Konten
+    personal_world
+    @anna.update_column(:status, User::STATUS_LOCKED)
+    get_hr(@personal, user: role_user('mc_alle', 'all'))
+    assert_not_includes categories_of('containerColumnBar'), 'Anna'
+    get_hr(@personal, user: @mc_admin)
+    assert_includes categories_of('containerColumnBar'), 'Anna'
+  end
 end
