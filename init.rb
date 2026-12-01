@@ -5,12 +5,13 @@ require 'redmine'
 Redmine::Plugin.register :redmine_monitoring_controlling do
   name 'Redmine (Monitoring & Controlling | Monitoramento & Controle)'
   author 'Alexander Monteiro'
+  author_url 'https://github.com/leanderkretschmer'
   description 'Este plugin foi criado para auxiliar no Monitoramento e Controle dos projetos no redmine através de uma ' \
               "visualização gráfica das tarefas e sua execução.\n\n               " \
               'This plugin is a graphic tool to Monitoring and Controlling projects on redmine.'
   version '0.1.1'
   url 'https://github.com/ccredmine/monitoring-controlling.git'
-  author_url 'https://github.com/leanderkretschmer'
+  requires_redmine version_or_higher: '6.1.0'
 
   # Settings page of plugin
   # settings :default => {'redmine_monitoring_controlling_setting' => 'value', 'foo'=>'bar'},

@@ -27,13 +27,21 @@ class McRegistrationTest < McIntegrationTest
     assert_includes plugin.description, 'This plugin is a graphic tool to Monitoring and Controlling projects on redmine.'
   end
 
-  def test_F01_kein_settings_kein_requires_redmine
+  def test_F01_kein_settings
     plugin = Redmine::Plugin.find(:redmine_monitoring_controlling)
     assert_nil plugin.settings
     assert_not plugin.configurable?
+  end
+
+  def test_F01_requires_redmine_6_1_0_und_plugin_laedt_ohne_fehler
+    # Q29: init.rb verlangt Redmine 6.1.0 oder neuer; das Plugin ist geladen (sonst wäre PluginRequirementError aufgetreten)
     init = File.read(File.expand_path('../../init.rb', __dir__))
-    # Ist-Verhalten (Q29): init.rb ruft kein requires_redmine auf
-    assert_no_match(/requires_redmine/, init)
+    assert_match(/^\s+requires_redmine version_or_higher: '6\.1\.0'$/, init)
+    assert Redmine::Plugin.registered_plugins.key?(:redmine_monitoring_controlling)
+    plugin = Redmine::Plugin.find(:redmine_monitoring_controlling)
+    assert plugin.requires_redmine(version_or_higher: '6.1.0')
+    assert_raises(Redmine::PluginRequirementError) { plugin.requires_redmine(version_or_higher: '99.0.0') }
+    assert_operator(Redmine::VERSION.to_a <=> [6, 1, 0], :>=, 0)
   end
 
   def test_F01_pluginliste_zeigt_eintrag_ohne_konfigurieren
