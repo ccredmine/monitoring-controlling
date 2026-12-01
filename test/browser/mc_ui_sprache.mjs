@@ -47,7 +47,7 @@ async function pruefeSprache(s, lang) {
   assert.equal(diagramme.delayedissues.series[0].name, 'Tarefas atrasadas');
   const hinweise = (await page.locator('.mini_note').first().innerText()).replace(/\s+/g, ' ');
   assert.ok(hinweise.includes(L('manageable_text_tip')) && hinweise.includes(L('unmanageable_text_tip')), hinweise);
-  assert.equal(await s.hoverPoint('managementissues', 0, 1), `${L('unmanageable_label')}: 2 ${L('tasksof_label')} 6`);
+  assert.equal(await s.hoverPoint('managementissues', 0, 1), `${L('unmanageable_label')}: 2 ${L('tasksof_label')} 8`); // Q06: Nenner = sichtbare Tickets des ganzen Baums (vorher 6)
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('container', 0, 0), `Neu: 4 ${L('tasks_label')}`);
   // Dialog der Überfälligen: Titel und Verzugstage übersetzt
