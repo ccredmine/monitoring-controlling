@@ -1,4 +1,4 @@
-#menu ul {
+nav.mc-menu ul {
     padding:5px;
     margin:0 auto;
     float: left;
@@ -8,9 +8,9 @@
 	text-align: center;
 }
 
-#menu ul li { display: inline;}
+nav.mc-menu ul li { display: inline;}
 
-#menu ul li a {
+nav.mc-menu ul li a {
     padding: 2px 10px;
     float:left;
     /* visual do link */
@@ -20,19 +20,19 @@
     border-bottom:3px solid #EDEDED;
 }
 
-#menu ul li a:hover {
+nav.mc-menu ul li a:hover {
     background-color:#D6D6D6;
     color: #6D6D6D;
     border-bottom:3px solid #EA0000;
 }
 
-#menu ul li a:active {
+nav.mc-menu ul li a:active {
     background-color: #EDEDED;
     color: #6D6D6D;
     border-bottom:3px solid #EA0000;
 }
 
-#menu ul li a.menu_selected {
+nav.mc-menu ul li a.menu_selected {
     padding: 2px 10px;
     color: #333;
     background-color:#D6D6D6;
