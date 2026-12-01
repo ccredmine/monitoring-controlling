@@ -9,6 +9,16 @@ export const PLUGIN_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.ur
 export const STATUS = { neu: 'Neu', arbeit: 'In Bearbeitung', geloest: 'Gelöst', feedback: 'Feedback', erledigt: 'Erledigt', abgewiesen: 'Abgewiesen' };
 export const TRACKER = { fehler: 'Fehler', feature: 'Feature' };
 export const PROJEKT = '[mc-ui] Hauptprojekt';
+// Q19: Namen mit Angriffstext aus support/seed_world.rb (Projekt mc-ui-xss); der Statusname ist die vorübergehende Umbenennung von "Neu"
+export const XSS_PROJEKT = '[mc-ui] <a href="javascript:alert(4)">x</a> <b>fett</b> & Test\\';
+export const XSS_STATUS = '</script><svg onload=alert(5)>';
+export const XSS_TRACKER = '</script><svg onload=alert(6)>';
+/**
+ * Text, wie ihn die Seite an Highcharts übergibt (McTools.chart_text): "<" und ">" als &lt; und &gt;, vor jedem Anführungszeichen ein
+ * unsichtbares Leerzeichen (U+200B). Gezeichnet erscheint der Originaltext (gezeichnet(...) entfernt das unsichtbare Zeichen wieder).
+ */
+export const chartText = (text) => text.replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '\u200b"');
+export const gezeichnet = (texte) => texte.map((t) => t.replace(/\u200b/g, ''));
 
 /** Datum "heute" des Servers (Header Date der Antwort, GMT; der Container laeuft in UTC) als Date um 0 Uhr UTC. */
 export function serverToday(res) {

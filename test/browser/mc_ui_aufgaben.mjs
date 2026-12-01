@@ -2,7 +2,7 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q03, Q13, Q14, Q23, Q26). Voraussetzung: Testwelt aus support/seed_world.rb
 // (mc-ui mit Unterprojekt: 8 Tickets, 5 offen, 3 geschlossen, 2 überfällig; Neu 4, In Bearbeitung 1, Erledigt 3).
 import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
-import { svgTexts } from './support/common.mjs';
+import { svgTexts, chartText, gezeichnet, XSS_PROJEKT, XSS_STATUS, XSS_TRACKER, TRACKER } from './support/common.mjs';
 
 const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const STATUS_ALLE = ['Neu', 'In Bearbeitung', 'Gelöst', 'Feedback', 'Erledigt', 'Abgewiesen'];
@@ -33,6 +33,32 @@ test('F08 F09 - Statusübersicht: Überschrift mit Gesamtzahl und überfälligen
   for (const t of ['Neu: 50.00 %', 'In Bearbeitung: 12.50 %', 'Gelöst: 0.00 %', 'Feedback: 0.00 %', 'Erledigt: 37.50 %', 'Abgewiesen: 0.00 %']) {
     assert.ok(texte.includes(t), `Beschriftung "${t}" fehlt: ${texte.join(' | ')}`);
   }
+}, { allowPageErrors: FEHLER });
+
+test('F08 F09 F10 F11 F12 - Q19: Projekt-, Status- und Trackername mit Skriptende, Link und Fettschrift bleiben Text in allen Aufgaben-Diagrammen; kein Dialog, kein Link im Diagramm', async (s) => {
+  const { page } = s;
+  await s.renameStatus('Neu', XSS_STATUS);
+  await aufgabenSeite(s, 'mc-ui-xss');
+  const torte = await s.chart('container');
+  assert.equal(torte.title, chartText(XSS_PROJEKT));
+  assert.deepEqual(torte.series[0].points.map((p) => [p.name, p.y]), [[chartText(XSS_STATUS), 3], ['In Bearbeitung', 0], ['Gelöst', 0], ['Feedback', 0], ['Erledigt', 0], ['Abgewiesen', 0]]);
+  const saeulen = await s.chart('containerColumn');
+  assert.equal(saeulen.series[0].name, chartText(XSS_STATUS));
+  assert.deepEqual(saeulen.categories, [chartText(XSS_STATUS), 'In Bearbeitung', 'Gelöst', 'Feedback', 'Erledigt', 'Abgewiesen']);
+  const tracker = await s.chart('categoryPie');
+  assert.equal(tracker.title, chartText(XSS_PROJEKT));
+  assert.deepEqual(tracker.series[0].points.map((p) => [p.name, p.y]), [[TRACKER.fehler, 2], [chartText(XSS_TRACKER), 1]]);
+  const stapel = await s.chart('categoryStackedColumn');
+  assert.equal(stapel.title, chartText(XSS_PROJEKT));
+  assert.deepEqual(stapel.categories, [TRACKER.fehler, chartText(XSS_TRACKER)]);
+  // Gezeichnet erscheinen die Namen unverändert als Text (Titel, Legende der Säulen, Achsenbeschriftung)
+  const texte = gezeichnet([...await svgTexts(page, '#container'), ...await svgTexts(page, '#containerColumn'), ...await svgTexts(page, '#categoryPie'), ...await svgTexts(page, '#categoryStackedColumn')]);
+  for (const t of [XSS_PROJEKT, XSS_STATUS, XSS_TRACKER]) assert.ok(texte.some((x) => x.includes(t)), `Text "${t}" fehlt: ${texte.join(' | ')}`);
+  // Nichts wurde eingeschleust oder ausgeführt (auch kein Link aus dem Projektnamen)
+  assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
+  assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
+  assert.equal(await page.locator('.central_charts a[href^="javascript"], .central_charts tspan[onclick], .central_charts [onclick]').count(), 0, 'kein Link im Diagramm');
+  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
 }, { allowPageErrors: FEHLER });
 
 test('F09 - Statustorte: Tooltip "Name: n task(s)", Klick wählt die Scheibe (herausgezogen), zweiter Klick hebt sie wieder auf', async (s) => {

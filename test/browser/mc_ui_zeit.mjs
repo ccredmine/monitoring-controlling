@@ -2,7 +2,7 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q03). Voraussetzung: Testwelt aus support/seed_world.rb. Fälligkeiten sind relativ zu heute (T):
 // Soll kumuliert an T-10, T-5, T-2, T+3, T+7 = 2, 6, 9, 15, 16; Ist kumuliert 0, 5, 7.5, 10.5, 10.5 (Zeitbuchungen T-8 .. T).
 import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
-import { svgTexts, serverToday, addDays, strftime } from './support/common.mjs';
+import { svgTexts, serverToday, addDays, strftime, chartText, gezeichnet, XSS_PROJEKT } from './support/common.mjs';
 
 const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
@@ -97,12 +97,20 @@ test('F17 - Stunden je Version: Spline mit Quadraten (Soll) und Rauten (Ist), Ka
   assert.deepEqual(zeilen[1], ['[mc-ui] Version B', b]);
 }, { allowPageErrors: FEHLER });
 
-test('F17 - Q05: Versionsname mit Skriptende bleibt Text in der Achsenbeschriftung; kein Dialog, kein eingeschleustes Element', async (s) => {
+test('F16 F17 - Q05 Q19: Versionsname und Projektname mit Skriptende, Link und Rückstrich bleiben Text in Achse und Titel; kein Dialog, kein eingeschleustes Element', async (s) => {
   const { page } = s;
   const VERSION = '</script><svg onload=alert(3)>';
   const heute = await zeitSeite(s, 'mc-ui-xss');
   const c = await s.chart('containerSpentHoursByVersion');
   assert.deepEqual(c.categories, [`${VERSION} <br/> ${strftime(addDays(heute, 15), '%Y/%m/%d')}`]);
+  // Q19: auch der Projektname (Link, Fettschrift, "&", Rückstrich) bleibt Text im Titel beider Diagramme
+  assert.equal(c.title, chartText(XSS_PROJEKT));
+  assert.equal((await s.chart('containerSpentHours')).title, chartText(XSS_PROJEKT));
+  for (const id of ['containerSpentHours', 'containerSpentHoursByVersion']) {
+    const texte = gezeichnet(await svgTexts(page, `#${id}`));
+    assert.ok(texte.some((x) => x.includes(XSS_PROJEKT)), `Projektname fehlt in ${id}: ${texte.join(' | ')}`);
+  }
+  assert.equal(await page.locator('.central_charts a[href^="javascript"], .central_charts tspan[onclick], .central_charts [onclick]').count(), 0, 'kein Link im Diagramm');
   assert.deepEqual(c.series.slice(0, 2).map((r) => [r.name, r.points.map((p) => p.y)]), [['Estimated', [2]], ['Executed', [0]]]);
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');

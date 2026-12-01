@@ -13,7 +13,7 @@ $(document).ready(function() {
 			type: 'areaspline'
 		},
 		title: {
-			text: '<%= @project.name%>'
+			text: <%= raw json_escape(McTools.chart_text(@project.name).to_json) %>
 		},
 		subtitle: {
 			text: '<%=t :time_mgmt_label_title%>'
@@ -124,7 +124,7 @@ $(function () {
 	 		  enabled: false
 			},
             title: {
-                text: '<%= @project.name%>'
+                text: <%= raw json_escape(McTools.chart_text(@project.name).to_json) %>
             },
             subtitle: {
                 text: '<%=t :time_mgmt_version_label_title%>'

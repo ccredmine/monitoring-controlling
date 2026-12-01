@@ -103,7 +103,7 @@ class McHrPageTest < McIntegrationTest
     assert_includes response.body, "type: 'bar'"
     assert_includes response.body, "text: 'Assignee and issues by situation'"
     assert_includes response.body, "stacking: 'normal'"
-    names = response.body.scan(/name:\s*'([^']*)',\s*data:\s*\[\{"y"/).flatten
+    names = response.body.scan(/name:\s*"([^"]*)",\s*data:\s*\[\{"y"/).flatten
     # Die Reihenfolge der Reihen ist die der Datenbankabfrage, nicht die Status-Position; geprüft wird nur,
     # dass es je Status genau eine Reihe gibt (verglichen werden die sortierten Namen)
     assert_equal STATUS_NAMES.sort, names.sort
@@ -119,7 +119,7 @@ class McHrPageTest < McIntegrationTest
       'Feedback' => [0, 0, 0], 'Closed' => [1, 0, 2], 'Rejected' => [0, 0, 0]
     }
     block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
-    series = block.scan(/name:\s*'([^']*)',\s*data:\s*(\[[^\]]*\])/).to_h
+    series = block.scan(/name:\s*"([^"]*)",\s*data:\s*(\[[^\]]*\])/).to_h
     assert_equal counts.keys.sort, series.keys.sort
     counts.each do |name, values|
       status = IssueStatus.find_by!(name: name)
@@ -134,6 +134,19 @@ class McHrPageTest < McIntegrationTest
     assert block, 'Skript des gestapelten Balkens nicht gefunden'
     assert_not_includes block, '&quot;'
     assert_match(/data:\s*\[\{"y":\d+,"user_id":\d+,"issue_status_id":\d+\}/, block)
+  end
+
+  # Q19: der Statusname geht als JSON in die Reihe (vorher HTML-Maskierung: "R&D" erschien als "R&amp;D")
+  def test_F20_statusname_mit_skriptende_und_kaufmannsund_bleibt_text
+    IssueStatus.find_by!(name: 'New').update_column(:name, ATTACK_TEXT)
+    IssueStatus.find_by!(name: 'Closed').update_column(:name, 'R&D')
+    get_hr
+    assert_not_includes response.body, '</script><svg'
+    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    assert_includes block, %(name: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;",)
+    assert_includes block, 'name: "R\\u0026D",'
+    assert_not_includes block, '&amp;'
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
   end
 
   def test_F20_klick_oeffnet_ticketliste_nach_status_und_bearbeiter

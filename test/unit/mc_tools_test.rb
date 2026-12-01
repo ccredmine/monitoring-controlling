@@ -113,6 +113,14 @@ class McToolsTest < McUnitTest
     assert_equal 'redmine_monitoring_controlling', Redmine::Plugin.find(:redmine_monitoring_controlling).id.to_s
   end
 
+  # Q19: Text für Highcharts (< und > als &lt; und &gt;, damit kein <a href=...> oder anderes Markup entsteht)
+  def test_F09_F16_F20_chart_text_maskiert_spitze_klammern_und_bricht_anfuehrungszeichen
+    assert_equal "&lt;a href=\u200B\"x\u200B\"&gt;Fish &amp; Chips&lt;/a&gt;", McTools.chart_text('<a href="x">Fish &amp; Chips</a>')
+    assert_equal "O'Neil & Co\\", McTools.chart_text("O'Neil & Co\\")
+    assert_equal '', McTools.chart_text(nil)
+    assert_equal '7', McTools.chart_text(7)
+  end
+
   def test_F07_mc_tools_ist_privat_bei_count_tasks
     assert_raises(NoMethodError) { tools.countTasks(@main.id, true) }
     assert_equal 3, tools.send(:countTasks, @main.id, true)

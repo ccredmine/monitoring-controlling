@@ -16,7 +16,7 @@ $(function () {
                 plotShadow: false
             },
             title: {
-                text: '<%=@project.name%>'
+                text: <%= raw json_escape(McTools.chart_text(@project.name).to_json) %>
             },
             tooltip: {
                 formatter: function() {
@@ -39,7 +39,7 @@ $(function () {
             },
             series: [{
                 type: 'pie',
-                data: <%=@statuses.map{ |situacao| [situacao.name.to_s, situacao.totalissues.to_i]}.inspect.html_safe%>
+                data: <%= raw json_escape(@statuses.map { |situacao| [McTools.chart_text(situacao.name), situacao.totalissues.to_i] }.to_json) %>
             }]
         });
     });
@@ -62,7 +62,7 @@ $(document).ready(function() {
 			text: '<%=t :statuses_issue_label_title %>'
 		},
 		xAxis: {
-			categories: <%=@statuses.map{ |situacao| situacao.name.to_s}.inspect.html_safe%>,
+			categories: <%= raw json_escape(@statuses.map { |situacao| McTools.chart_text(situacao.name) }.to_json) %>,
 			labels: {enabled: false}
 		},
 		yAxis: {
@@ -83,7 +83,7 @@ $(document).ready(function() {
         series: [
                 <%@statuses.each do |cat|%>
                 {
-                        name: <%=cat.name.inspect.html_safe%>,
+                        name: <%= raw json_escape(McTools.chart_text(cat.name).to_json) %>,
                         data: [<%=cat.totalissues%>],
                         cursor: 'pointer',
                         events: {
@@ -157,7 +157,7 @@ $(function () {
             series: [{
                 type: 'pie',
                 name: 'Tarefas por Situação',
-                data: <%=@managementissues.map{ |issue| [issue.typemanagement.to_s, issue.totalissues.to_i]}.inspect.html_safe%>
+                data: <%= raw json_escape(@managementissues.map { |issue| [issue.typemanagement.to_s, issue.totalissues.to_i] }.to_json) %>
             }]
         });
     });
@@ -206,7 +206,7 @@ $(function () {
             series: [{
                 type: 'pie',
                 name: 'Tarefas atrasadas',
-                data: <%=@overdueissueschart.map{ |issue| [issue.typeissue.to_s, issue.totalissuedelayed.to_i]}.inspect.html_safe%>
+                data: <%= raw json_escape(@overdueissueschart.map { |issue| [issue.typeissue.to_s, issue.totalissuedelayed.to_i] }.to_json) %>
             }]
         });
     });
@@ -230,7 +230,7 @@ $(function () {
                 plotShadow: false
             },
             title: {
-                text: '<%=@project.name%>'
+                text: <%= raw json_escape(McTools.chart_text(@project.name).to_json) %>
             },
             tooltip: {
                 formatter: function() {
@@ -253,7 +253,7 @@ $(function () {
             },
             series: [{
                 type: 'pie',
-                data: <%=@issuesbycategory.map{ |category| [category.name.to_s, category.totalbycategory.to_i]}.inspect.html_safe%>
+                data: <%= raw json_escape(@issuesbycategory.map { |category| [McTools.chart_text(category.name), category.totalbycategory.to_i] }.to_json) %>
             }]
         });
     });
@@ -270,7 +270,7 @@ $(document).ready(function() {
 			type: 'column'
 		},
 		title: {
-			text: '<%=@project.name%>'
+			text: <%= raw json_escape(McTools.chart_text(@project.name).to_json) %>
 		},
 		subtitle: {
 			text: '<%=t :categories_issue_label_title%>'
@@ -282,11 +282,7 @@ $(document).ready(function() {
  		  enabled: false
 		},
 		xAxis: {
-			categories: [
-			   <% @issuesbycategory.each do |cat| %>
-   			     <%= cat.name.to_s.inspect.html_safe %>,
-			   <%end%>
-			],
+			categories: <%= raw json_escape(@issuesbycategory.map { |cat| McTools.chart_text(cat.name) }.to_json) %>,
 			labels: {
 				rotation: -45,
 				align: 'right',

@@ -35,7 +35,7 @@ class McTimePageTest < McIntegrationTest
     assert_includes response.body, "text: 'Time (hours)'"
     assert_includes response.body, "text: 'Due hours and Spent hours'"
     assert_includes response.body, 'rotation: 90'
-    assert_includes response.body, "text: '#{@main.name}'"
+    assert_includes response.body, %(text: "#{@main.name}")
   end
 
   def test_F16_x_achse_jedes_faelligkeitsdatum_ohne_unterticket_aufsteigend
@@ -87,11 +87,20 @@ class McTimePageTest < McIntegrationTest
     assert_equal [1.5], mc_series('Executed').first
   end
 
-  def test_F16_projektname_wird_html_maskiert_in_den_skripttext_geschrieben
+  def test_F16_F17_projektname_geht_als_json_in_beide_titel
     @main.update_column(:name, 'Fish & Chips')
     get_time
-    # Ist-Verhalten (Q19): HTML-Maskierung statt JS-Maskierung, der Titel erscheint als "Fish &amp; Chips"
-    assert_includes response.body, "text: 'Fish &amp; Chips'"
+    # Q19: vorher HTML-Maskierung, der Titel erschien als "Fish &amp; Chips"; jetzt JSON ("&" als \\u0026, im Browser "&")
+    assert_equal 2, response.body.scan('text: "Fish \\u0026 Chips"').size
+    assert_not_includes response.body, "text: 'Fish &amp; Chips'"
+  end
+
+  def test_F16_F17_projektname_mit_skriptende_bleibt_text
+    @main.update_column(:name, ATTACK_TEXT)
+    get_time
+    assert_not_includes response.body, '</script><svg'
+    assert_equal 2, response.body.scan(%(text: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;")).size
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
   end
 
   # F17 ----------------------------------------------------------------------

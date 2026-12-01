@@ -2,7 +2,7 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q03, Q28, F21); F20 nach Behebung von Q04. Voraussetzung: Testwelt aus support/seed_world.rb
 // (Bearbeiter: nicht zugewiesen 2 = M4 + S2, Anna 3 = M1 M2 M6, Berta 3 = M3 M5 S1).
 import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
-import { svgTexts, STATUS } from './support/common.mjs';
+import { svgTexts, STATUS, XSS_STATUS, chartText, gezeichnet } from './support/common.mjs';
 
 const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
@@ -138,7 +138,7 @@ test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden 
   const saeulen = await s.chart('containerColumnBar');
   assert.deepEqual(saeulen.categories, namen);
   assert.deepEqual(stapel.categories, namen);
-  assert.deepEqual(saeulen.series[0].points.map((p) => p.y), [1, 1]);
+  assert.deepEqual(saeulen.series[0].points.map((p) => p.y), [1, 2]);
   // Highcharts 2.2.5 wertet <...> in Achsenbeschriftungen als Auszeichnung aus und lässt unbekannte Tags weg: die
   // Beschriftung bleibt hier leer (Darstellung der Bibliothek, kein Skript); die Kategorien selbst sind der Name als Text.
   for (const id of ['containerColumnBar', 'containerStackedBar']) {
@@ -149,6 +149,21 @@ test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden 
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
   assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'beide Diagramme sind gezeichnet');
+  assert.equal(await page.locator('.central_charts a[href^="javascript"], .central_charts tspan[onclick]').count(), 0, 'kein Link im Diagramm');
+  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
+}, { allowPageErrors: FEHLER });
+
+test('F20 - Q19: Statusname mit Skriptende bleibt Reihenname im gestapelten Balken; kein Dialog, kein eingeschleustes Element', async (s) => {
+  const { page } = s;
+  await s.renameStatus(STATUS.neu, XSS_STATUS);
+  await personalSeite(s, 'mc-ui-xss');
+  const stapel = await s.chart('containerStackedBar');
+  assert.deepEqual(stapel.series.map((r) => r.name).sort(), [chartText(XSS_STATUS), STATUS.arbeit, STATUS.geloest, STATUS.feedback, STATUS.erledigt, STATUS.abgewiesen].sort());
+  const reihe = stapel.series.find((r) => r.name === chartText(XSS_STATUS));
+  assert.ok(gezeichnet(await svgTexts(page, '#containerStackedBar')).includes(XSS_STATUS), 'Legende zeigt den Statusnamen als Text');
+  assert.equal(reihe.points.reduce((summe, p) => summe + p.y, 0), 3, 'drei Tickets mit dem umbenannten Status (X1 X2 X3)');
+  assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
+  assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
   assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
 }, { allowPageErrors: FEHLER });
 

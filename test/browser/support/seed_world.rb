@@ -21,7 +21,8 @@
 #   mc-ui-modul      "[mc-ui] Modul"          Modul NICHT aktiv (F02: Aktivieren/Deaktivieren durch den Test)
 #   mc-ui-xss        "[mc-ui] Angriff"        Modul aktiv; Bearbeiter, Gruppe und Zielversion mit Skriptende im Namen (Q01, Q05):
 #                    Nutzer mc_ui_xss (Vorname = Angriffstext, 30 Zeichen), Gruppe mit Skriptende im Gruppennamen,
-#                    Version mit Angriffstext als Namen; Tickets X1 (Nutzer, Version), X2 (Gruppe)
+#                    Version mit Angriffstext als Namen; Tickets X1 (Nutzer, Version), X2 (Gruppe), X3 (Tracker mit Angriffstext, Nutzer)
+#                    (Q19) Projektname mit Link, Fettschrift, "&" und Rueckstrich; der Statusname wird im Test umbenannt
 #   T = heute
 #   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
 #              M4 Typ2 "In Bearbeitung"(zweiter offener Status) ohne Faelligkeit, nicht zugewiesen
@@ -46,6 +47,9 @@ User.where(login: %w[admin manager entwickler reporter ohnerechte]).where.not(la
 
 # Gruppen als Bearbeiter (Q01: Gruppenname als Beschriftung der Personal-Seite)
 Setting.issue_group_assignment = '1'
+
+# Der Q19-Test benennt den Status "Neu" vorübergehend um (Angriffstext, 30 Zeichen); nach einem abgebrochenen Lauf zurückstellen
+IssueStatus.where(name: '</script><svg onload=alert(5)>').update_all(name: 'Neu')
 
 trackers = Tracker.sorted.to_a
 raise 'Es werden mindestens zwei Tracker erwartet' if trackers.size < 2
@@ -93,9 +97,13 @@ berta = mc_user('mc_ui_berta', 'Berta', 'Beta')
 XSS_USER = '</script><svg onload=alert(1)>'
 XSS_GROUP = '</script><img src=x onerror=alert(2)>'
 XSS_VERSION = '</script><svg onload=alert(3)>'
+XSS_TRACKER = '</script><svg onload=alert(6)>'
+XSS_PROJEKT = '[mc-ui] <a href="javascript:alert(4)">x</a> <b>fett</b> & Test\\'
 raise 'Angriffstext fuer den Vornamen hat nicht 30 Zeichen' unless XSS_USER.length == 30
 xss_user = mc_user('mc_ui_xss', XSS_USER, 'Angriff')
 xss_group = Group.find_by(lastname: XSS_GROUP) || Group.create!(lastname: XSS_GROUP)
+# Tracker mit Angriffstext: erscheint nur dort, wo Tickets mit ihm existieren (mc-ui-xss), die Zahlen der anderen Projekte bleiben
+xss_tracker = Tracker.find_by(name: XSS_TRACKER) || Tracker.create!(name: XSS_TRACKER, default_status: st_new)
 
 def mc_project(name, identifier, modules:, parent: nil, trackers:)
   project = Project.find_by(identifier: identifier)
@@ -118,11 +126,14 @@ undat = mc_project('[mc-ui] Undatiert', 'mc-ui-undatiert', modules: mc_modules, 
 eltern = mc_project('[mc-ui] Eltern', 'mc-ui-eltern', modules: mc_modules, trackers: [tr1, tr2])
 kind = mc_project('[mc-ui] Kind', 'mc-ui-kind', modules: mc_modules, parent: eltern, trackers: [tr1, tr2])
 modul = mc_project('[mc-ui] Modul', 'mc-ui-modul', modules: base_modules, trackers: [tr1, tr2])
-xss = mc_project('[mc-ui] Angriff', 'mc-ui-xss', modules: mc_modules, trackers: [tr1, tr2])
+xss = mc_project(XSS_PROJEKT, 'mc-ui-xss', modules: mc_modules, trackers: [tr1, tr2, xss_tracker])
 projects = [main, sub, leer, undat, eltern, kind, modul, xss]
 # Redmine sortiert Projekte gleicher Ebene nach Namen und verschiebt beim Anlegen die Werte lft/rgt der anderen;
 # die zuvor angelegten Objekte sind danach veraltet (Version-Pruefung: "undefined method lft for nil")
 projects.each(&:reload)
+# bei einer schon vorhandenen Welt: Name und Tracker des Angriffsprojekts nachziehen
+Project.where(id: xss.id).update_all(name: XSS_PROJEKT)
+xss.trackers << xss_tracker unless xss.trackers.include?(xss_tracker)
 ids = projects.map(&:id)
 
 # Ausgangszustand von mc-ui-modul: Modul aus (ein abgebrochener Lauf von F02 soll Folgelaeufe nicht stoeren)
@@ -192,6 +203,7 @@ mc_issue(undat, 'U1', tr1, st_new, author: admin)
 mc_issue(kind, 'K1', tr1, st_new, author: admin, due: 4, est: 2.0, assignee: anna)
 mc_issue(xss, 'X1', tr1, st_new, author: admin, due: -3, est: 2.0, assignee: xss_user, version: vx)
 mc_issue(xss, 'X2', tr1, st_new, author: admin, due: 5, est: 1.0, assignee: xss_group)
+mc_issue(xss, 'X3', xss_tracker, st_new, author: admin, due: 6, est: 1.0, assignee: xss_user)
 
 def mc_time(project, issue, hours, days, user)
   TimeEntry.create!(project: project, issue: issue, user: user, hours: hours, spent_on: Date.today + days,

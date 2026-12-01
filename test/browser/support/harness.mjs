@@ -356,6 +356,30 @@ export async function setRolePermissions(t, roleName, { add = [], remove = [] })
   return restore;
 }
 
+/**
+ * Benennt voruebergehend einen Ticketstatus ueber die Verwaltung um (/issue_statuses). Die Rueckstellung auf den alten Namen
+ * wird als Aufraeumschritt am Testende eingetragen und zusaetzlich zurueckgegeben.
+ */
+export async function renameStatus(t, from, to) {
+  const rename = async (page, a, b) => {
+    await page.goto(url('/issue_statuses'), { waitUntil: 'domcontentloaded' });
+    const href = await page.locator('table.issue_statuses td.name a', { hasText: new RegExp(`^${escapeRe(a)}$`) }).first().getAttribute('href');
+    await page.goto(url(href), { waitUntil: 'domcontentloaded' });
+    await page.fill('#issue_status_name', b);
+    await Promise.all([page.waitForLoadState('domcontentloaded'), page.click('#content form input[type=submit][name=commit]')]);
+    await page.locator('#flash_notice').waitFor();
+  };
+  await withLogin('admin', (page) => rename(page, from, to));
+  let restored = false;
+  const restore = async () => {
+    if (restored) return;
+    await retry3(() => withLogin('admin', (page) => rename(page, to, from)));
+    restored = true;
+  };
+  t.cleanups.push(restore);
+  return restore;
+}
+
 /** Stellt die Sprache eines Kontos um (Oberflaeche "Mein Konto"); gibt die Rueckstellung zurueck (auch als Aufraeumschritt). */
 export async function setLanguage(t, user, lang) {
   const change = async (page, value) => {
@@ -407,6 +431,7 @@ export async function run() {
       session.as = (user, fn) => withSession(session, user, fn);
       session.setRolePermissions = (roleName, change) => setRolePermissions(session, roleName, change);
       session.setLanguage = (user, lang) => setLanguage(session, user, lang);
+      session.renameStatus = (from, to) => renameStatus(session, from, to);
       let timer;
       try {
         await Promise.race([

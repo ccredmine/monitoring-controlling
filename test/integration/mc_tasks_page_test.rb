@@ -194,7 +194,7 @@ class McTasksPageTest < McIntegrationTest
   def test_F09_kreisdiagramm_je_status_auch_mit_null
     get_tasks
     assert_includes response.body, "renderTo: 'container',"
-    assert_includes response.body, "text: '#{@main.name}'"
+    assert_includes response.body, %(text: "#{@main.name}")
     expected = 'data: [["New", 8], ["Assigned", 1], ["Resolved", 0], ["Feedback", 0], ["Closed", 3], ["Rejected", 0]]'
     assert_includes mc_squash, mc_squash(expected)
     assert_includes response.body, "this.point.name +'</b>: '+ Highcharts.numberFormat(this.y,0) +' task(s)'"
@@ -262,10 +262,34 @@ class McTasksPageTest < McIntegrationTest
     assert_includes response.body, "stacking: 'percent'"
     assert_includes response.body, "color: '#AA4643'"
     assert_includes response.body, "color: '#4572A7'"
-    assert_includes mc_squash, mc_squash("categories: [\"Bug\",\n \"Feature request\",\n ]")
+    assert_includes mc_squash, mc_squash('categories: ["Bug","Feature request"]')
     # Reihenfolge im Text: Aufgabenseite zuerst, Fortschrittsbalken danach
     assert_equal [[6.0, 3.0], [9.0]], mc_series('To be delivered')
     assert_equal [[3.0, 0.0], [3.0]], mc_series('Delivered')
+  end
+
+  # Q19: Projekt-, Status- und Trackername gehen als JSON in die Skripte (vorher inspect.html_safe bzw. HTML-Maskierung)
+  def test_F09_F10_F11_F12_status_tracker_und_projektname_mit_skriptende_bleiben_text
+    @main.update_column(:name, ATTACK_TEXT)
+    IssueStatus.find_by!(name: 'New').update_column(:name, ATTACK_TEXT.sub('alert(1)', 'alert(2)'))
+    Tracker.find_by!(name: 'Bug').update_column(:name, ATTACK_TEXT.sub('alert(1)', 'alert(3)'))
+    get_tasks
+    assert_not_includes response.body, '</script><svg'
+    assert_not_includes response.body, '<svg onload'
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
+    assert_includes response.body, %(text: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;")
+    assert_includes mc_squash, mc_squash('data: [["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",8]')
+    assert_includes mc_squash, mc_squash('["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;",9]')
+    # die Reihe der Saeule heisst wie der Status
+    assert_includes response.body, %(name: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",)
+    assert_includes mc_squash, mc_squash('categories: ["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;","Feature request"]')
+  end
+
+  def test_F09_projektname_mit_hochkomma_kaufmannsund_und_rueckstrich_ist_gueltiger_text
+    @main.update_column(:name, %q(O'Neil & Co\\))
+    get_tasks
+    # vorher: HTML-Maskierung ("O&#39;Neil &amp; Co") bzw. bei Rückstrich ungültiges JavaScript
+    assert_includes response.body, %q(text: "O'Neil \\u0026 Co\\\\")
   end
 
   # F13 ----------------------------------------------------------------------
