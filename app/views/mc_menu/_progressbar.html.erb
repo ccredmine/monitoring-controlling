@@ -1,4 +1,5 @@
-<% tools = McTools.new%>
+<% tools = McTools.new
+   permission = McTools.page_permission(params[:controller]) %>
 <script type="text/javascript">
 var chart;
 $(document).ready(function() {
@@ -83,12 +84,12 @@ $(document).ready(function() {
 		},
 			series: [{
 			name: '<%=t :tobedelivered_label%>',
-			data: [<%=tools.returnTotalOfOpenTasks(@project.id)%>],
+			data: [<%=tools.returnTotalOfOpenTasks(@project.id, permission)%>],
 			color: '#A0A0A0'
 		},
 		{
 		name: '<%=t :delivered_label%>',
-		data: [<%=tools.returnTotalOfClosedTasks(@project.id)%>],
+		data: [<%=tools.returnTotalOfClosedTasks(@project.id, permission)%>],
 		color: '#006600'
 	}]
 	});

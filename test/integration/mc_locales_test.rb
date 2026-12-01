@@ -70,7 +70,7 @@ class McLocalesTest < McIntegrationTest
       mc_get(:tasks, user: mc_actor(:all))
       assert_response :success, code
       t = ->(key) { ::I18n.t(key, locale: code.to_sym) }
-      heading = "#{t.call(:statuses_issue_label_title)} - 12 #{t.call(:tasks_label)}, 3 #{t.call(:overdue_text)}"
+      heading = "#{t.call(:statuses_issue_label_title)} - 9 #{t.call(:tasks_label)}, 2 #{t.call(:overdue_text)}"
       assert_equal heading, squish(css_select('div.central_charts h2').first.text), "Überschrift #{code}"
       assert_select 'nav#menu a', text: t.call(:mc_tasksmgmt_menu_label)
       assert_select 'nav#menu a', text: t.call(:mc_timemgmt_menu_label)

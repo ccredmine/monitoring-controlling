@@ -40,33 +40,33 @@ class McTimePageTest < McIntegrationTest
 
   def test_F16_x_achse_jedes_faelligkeitsdatum_ohne_unterticket_aufsteigend
     get_time
-    # M3 T-10, M1 T-5, S1 T-2, H1 T-1, CL1 T+2, M2 T+3, M5 T+7; M6 (T+6) hat ein Elternticket
-    assert_equal [-10, -5, -2, -1, 2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
+    # Q02: M3 T-10, M1 T-5, S1 T-2, M2 T+3, M5 T+7 (H1, CL1 und NM1 liegen in Projekten ohne Zugriff); M6 (T+6) hat ein Elternticket
+    assert_equal [-10, -5, -2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
   end
 
   def test_F16_unterticket_ist_nicht_in_der_zeitachse
     get_time
     # Ist-Verhalten (Q12): Tickets mit Elternticket werden ausgefiltert, M6 (T+6, 5 Std.) fehlt
     assert_not_includes categories_of('containerSpentHours'), day(6)
-    assert_equal [2.0, 6.0, 9.0, 17.0, 17.0, 23.0, 24.0], mc_series('Estimated').first
+    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_geplant_kumuliert_bis_zum_datum
     get_time
-    # 2, +4, +3, +8, +0 (CL1 ohne Schätzung), +6, +1
-    assert_equal [2.0, 6.0, 9.0, 17.0, 17.0, 23.0, 24.0], mc_series('Estimated').first
+    # 2 (M3), +4 (M1), +3 (S1), +6 (M2), +1 (M5)
+    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_gebucht_summe_aller_buchungen_bis_zum_datum
     get_time
-    # Buchungen: -8: 2.0, -6: 3.0, -4: 1.5, -3: 4.0, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5
-    assert_equal [0.0, 5.0, 11.5, 14.0, 14.5, 14.5, 14.5], mc_series('Executed').first
+    # Buchungen (Q02: ohne die 4.0 aus mc-hidden): -8: 2.0, -6: 3.0, -4: 1.5, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5
+    assert_equal [0.0, 5.0, 7.5, 10.5, 10.5], mc_series('Executed').first
   end
 
   def test_F16_kreis_einsatz_nimmt_letzten_wert
     get_time
-    assert_equal %w[24.0 21.0], response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten
-    assert_equal %w[14.5 10.0], response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten
+    assert_equal %w[16.0 13.0], response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten
+    assert_equal %w[10.5 6.0], response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten
     assert_includes response.body, "color: '#4572A7'"
     assert_includes response.body, "color: '#AA4643'"
   end
@@ -76,7 +76,7 @@ class McTimePageTest < McIntegrationTest
     get_time
     format = mc_de(:default_date_format)
     assert_not_equal FORMAT, format
-    assert_equal [-10, -5, -2, -1, 2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
+    assert_equal [-10, -5, -2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
     assert_select 'div.central_charts h2', text: mc_de(:time_mgmt_label_title)
   end
 
@@ -107,7 +107,8 @@ class McTimePageTest < McIntegrationTest
 
   def test_F17_x_achse_je_zielversion_nach_datum_sortiert
     get_time
-    assert_equal ["[mc] Version A <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}", "[mc] Version C <br/> #{day(30)}"],
+    # Q02: Version C gehört zu mc-hidden (kein Zugriff)
+    assert_equal ["[mc] Version A <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}"],
                  categories_of('containerSpentHoursByVersion')
     assert_includes response.body, "type: 'spline'"
     assert_includes response.body, "text: 'Versions by Hours'"
@@ -117,16 +118,16 @@ class McTimePageTest < McIntegrationTest
 
   def test_F17_reihen_geplant_und_gebucht_je_version
     get_time
-    # A: M1 4 + M2 6 = 10, gebucht 2.0 + 2.5 = 4.5; B: S1 3, gebucht 1.5; C: H1 8, gebucht 4.0
-    assert_equal [10.0, 3.0, 8.0], mc_series('Estimated').last
-    assert_equal [4.5, 1.5, 4.0], mc_series('Executed').last
+    # A: M1 4 + M2 6 = 10, gebucht 2.0 + 2.5 = 4.5; B: S1 3, gebucht 1.5 (Version C in mc-hidden fehlt, Q02)
+    assert_equal [10.0, 3.0], mc_series('Estimated').last
+    assert_equal [4.5, 1.5], mc_series('Executed').last
   end
 
   def test_F17_kreis_einsatz_summe_aller_versionen
     get_time
-    # zweiter Kreis (Versionen): geplant 10 + 3 + 8, gebucht 4.5 + 1.5 + 4.0
-    assert_equal '21.0', response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten.last
-    assert_equal '10.0', response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten.last
+    # zweiter Kreis (Versionen): geplant 10 + 3, gebucht 4.5 + 1.5
+    assert_equal '13.0', response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten.last
+    assert_equal '6.0', response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten.last
   end
 
   def test_F17_ticket_ohne_version_und_ticket_nach_versionsdatum_zaehlen_nicht
@@ -136,7 +137,7 @@ class McTimePageTest < McIntegrationTest
     assert_nil ohne.fixed_version_id
     assert_equal @va.id, spaet.fixed_version_id
     get_time
-    assert_equal [10.0, 3.0, 8.0], mc_series('Estimated').last
+    assert_equal [10.0, 3.0], mc_series('Estimated').last
   end
 
   # Q05: der Versionsname darf den Skriptblock nicht verlassen, er bleibt als Text in der Achsenbeschriftung
@@ -146,7 +147,7 @@ class McTimePageTest < McIntegrationTest
     assert_not_includes response.body, '</script><svg'
     assert_not_includes response.body, '<svg onload'
     assert_includes response.body, '\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt; \\u003cbr/\\u003e'
-    assert_equal ["#{McTools.chart_text(ATTACK_TEXT)} <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}", "[mc] Version C <br/> #{day(30)}"],
+    assert_equal ["#{McTools.chart_text(ATTACK_TEXT)} <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}"],
                  categories_of('containerSpentHoursByVersion')
     # alle Skriptblöcke der Seite sind weiter geschlossen: gleich viele <script> wie </script>
     assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size

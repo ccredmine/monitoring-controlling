@@ -9,8 +9,8 @@ class HomeMonitoringControllingProjectController < ApplicationController
     tool = McTools.new
     
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
-    #get projects and sub projects
-    projectIds = tool.return_id_list(@project.id)
+    #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
+    projectIds = tool.return_id_list(@project.id, :view_home_monitoring_controlling)
     stringSqlProjectsSubProjects = projectIds.join(', ')
     
     @projects_subprojects = Project.find_by_sql("select * from projects where id in (#{stringSqlProjectsSubProjects});")

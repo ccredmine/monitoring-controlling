@@ -51,7 +51,7 @@ class McAccessTest < McIntegrationTest
     nach_kennung = [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
     mc_get(:tasks, @main.id.to_s, user: mc_actor(:all))
     assert_equal nach_kennung, [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
-    assert_equal [9.0], mc_series('To be delivered').last
+    assert_equal [6.0], mc_series('To be delivered').last
     assert_equal [3.0], mc_series('Delivered').last
   end
 
@@ -130,7 +130,7 @@ class McAccessTest < McIntegrationTest
   end
 
   def test_F24_geschlossenes_projekt_403_auch_fuer_mitglied_mit_allen_rechten
-    User.add_to_project(mc_actor(:all), @closed, mc_actor(:all).mc_role)
+    # (mc_actor ist schon Mitglied von mc-closed)
     mc_get(:tasks, @closed, user: mc_actor(:all))
     assert_response :forbidden
   end

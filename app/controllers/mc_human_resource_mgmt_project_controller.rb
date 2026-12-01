@@ -9,8 +9,8 @@ class McHumanResourceMgmtProjectController < ApplicationController
     tool = McTools.new
     
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
-    #get projects and sub projects
-    projectIds = tool.return_id_list(@project.id)
+    #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
+    projectIds = tool.return_id_list(@project.id, :view_mc_human_resource_mgmt_project)
     stringSqlProjectsSubProjects = projectIds.join(', ')
     
     # total issues from the project and subprojects

@@ -22,6 +22,7 @@ ActionMailer::Base.perform_deliveries = true
 #   @hidden    "mc-hidden"    NICHT öffentlich, keine Mitglieder ausser Berta, Unterprojekt von @main
 #   @archived  "mc-archived"  archiviert, Unterprojekt von @main
 #   @closed    "mc-closed"    geschlossen, Unterprojekt von @main
+#   @nomod     "mc-ohnemod"   Unterprojekt von @main OHNE das Modul "monitoring_controlling_project" (Q02)
 #
 # Tickets (Typ, Status, Fälligkeit, Schätzung, Bearbeiter, Version):
 #   @main:     M1 Bug New T-5 4.0 Anna vA | M2 Feature New T+3 6.0 Anna vA | M3 Bug Closed T-10 2.0 Berta
@@ -32,13 +33,18 @@ ActionMailer::Base.perform_deliveries = true
 #   @archived: AR1 Bug New - - unzugewiesen
 #   @closed:   CL1 Bug New T+2 - unzugewiesen
 #   @subsub:   SS1 Bug New - - unzugewiesen
-#   => 12 Tickets, 9 offen, 3 geschlossen, 3 überfällig (M1, S1, H1), 8 mit und 4 ohne Fälligkeit.
+#   @nomod:    NM1 Bug New T-4 7.0 unzugewiesen
+#   => 13 Tickets im Baum, davon fliessen je nach Benutzer nur die Tickets der Projekte ein, in denen er das Seitenrecht hat
+#   und in denen das Modul aktiv ist (Q02): Administrator 10 (M*, S*, SS1, H1; 7 offen, 3 geschlossen, 3 überfällig M1 S1 H1,
+#   7 mit und 3 ohne Fälligkeit); die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod,
+#   NICHT in @hidden) 9 (M*, S*, SS1; 6 offen, 3 geschlossen, 2 überfällig, 6 mit und 3 ohne Fälligkeit).
 # Zeitbuchungen (Stunden, Datum, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 4.0 T-3 H1
 #   | 1.0 T-2 Projekt @main ohne Ticket | 2.5 T-1 M2 | 0.5 T M5
 # Versionen: vA "[mc] Version A" (@main, T+10), vB "[mc] Version B" (@sub, T+20),
 #   vC "[mc] Version C" (@hidden, T+30).
-# Benutzer: ein Administrator (mc_admin), je Rolle ein Mitglied von @main (mc_actor(:all, :tasks,
-# :time, :hr, :none), Rechte siehe ACTOR_PERMS), zwei Bearbeiter (Anna, Berta) und ein Nichtmitglied.
+# Benutzer: ein Administrator (mc_admin), je Rolle ein Mitglied von @main und der Unterprojekte ausser @hidden
+# (mc_actor(:all, :tasks, :time, :hr, :none), Rechte siehe ACTOR_PERMS; im privaten @hidden sind sie kein Mitglied),
+# zwei Bearbeiter (Anna, Berta) und ein Nichtmitglied.
 module McTestWorld
   PASSWORD = 'mcTest-12345'
 
@@ -93,7 +99,8 @@ module McTestWorld
     @hidden   = mc_project('[mc] Versteckt', 'mc-hidden', parent: @main, public: false)
     @archived = mc_project('[mc] Archiviert', 'mc-archived', parent: @main)
     @closed   = mc_project('[mc] Geschlossen', 'mc-closed', parent: @main)
-    [@main, @sub, @subsub, @hidden, @archived, @closed].each(&:reload) # Nested-Set-Werte auffrischen
+    @nomod    = mc_project('[mc] Ohne Modul', 'mc-ohnemod', parent: @main, modules: %w[issue_tracking time_tracking])
+    [@main, @sub, @subsub, @hidden, @archived, @closed, @nomod].each(&:reload) # Nested-Set-Werte auffrischen
 
     member_role = Role.generate!(name: '[mc] Mitglied', permissions: [:view_issues], assignable: true)
     @anna = User.generate!(login: 'mc_anna', firstname: 'Anna', lastname: 'Alpha', mail: 'mc-anna@example.test', language: 'en')
@@ -117,6 +124,7 @@ module McTestWorld
     @ar1 = mc_issue(@archived, 'AR1', TRACKER_BUG, STATUS_NEW)
     @cl1 = mc_issue(@closed, 'CL1', TRACKER_BUG, STATUS_NEW, due: 2)
     @ss1 = mc_issue(@subsub, 'SS1', TRACKER_BUG, STATUS_NEW)
+    @nm1 = mc_issue(@nomod, 'NM1', TRACKER_BUG, STATUS_NEW, due: -4, est: 7.0)
 
     mc_time(@m1, 2.0, -8)
     mc_time(@m3, 3.0, -6)
@@ -159,7 +167,13 @@ module McTestWorld
                         spent_on: @today + days)
   end
 
-  # Mitglied von @main mit genau den Rechten der Rolle (siehe ACTOR_PERMS)
+  # Unterprojekte, in denen ein mc_actor Mitglied ist (nicht @hidden; archiviert/geschlossen/ohne Modul fallen durch Status
+  # bzw. Modul heraus, nicht durch fehlende Mitgliedschaft)
+  def mc_actor_projects
+    [@main, @sub, @subsub, @archived, @closed, @nomod]
+  end
+
+  # Mitglied von @main und der Unterprojekte (ausser @hidden) mit genau den Rechten der Rolle (siehe ACTOR_PERMS)
   def mc_actor(name)
     @mc_actors[name] ||= begin
       role = Role.generate!(name: "[mc] #{name}", permissions: ACTOR_PERMS.fetch(name), issues_visibility: 'all',
@@ -167,7 +181,7 @@ module McTestWorld
       user = User.generate!(login: "mc_#{name}", firstname: 'MC', lastname: name.to_s.capitalize,
                             mail: "mc-#{name}@example.test", password: PASSWORD, password_confirmation: PASSWORD,
                             language: 'en')
-      User.add_to_project(user, @main, role)
+      mc_actor_projects.each { |project| User.add_to_project(user, project, role) }
       user.define_singleton_method(:mc_role) { role }
       user
     end
