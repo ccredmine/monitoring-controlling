@@ -60,17 +60,11 @@ class McTools
   #count tasks
   def countTasks(project_id, isClosed, permission, user)
     #get projects and sub projects (die Projekt-ID kommt vom bereits gefundenen @project; Unterprojekte nur mit Recht)
-    stringSqlProjectsSubProjects = return_ids(project_id.to_i, permission, user)
-    total = 0
-    Issue.find_by_sql(["select count(1) as totalclosedissue
-                        from issues
-                        where project_id in (#{stringSqlProjectsSubProjects})
-                        and status_id in (select id from issue_statuses where is_closed = ?)",isClosed]).each do |t|
-     
-      total = t.totalclosedissue.to_i
-    end
-            
-    total
+    # und nur Tickets, die der Benutzer nach Redmines Ticketsichtbarkeit sehen darf
+    Issue.visible(user)
+         .where(project_id: return_id_list(project_id.to_i, permission, user))
+         .where(status_id: IssueStatus.where(is_closed: isClosed).select(:id))
+         .count
   end
   
 end

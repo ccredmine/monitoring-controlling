@@ -38,6 +38,16 @@ ActionMailer::Base.perform_deliveries = true
 #   und in denen das Modul aktiv ist (Q02): Administrator 10 (M*, S*, SS1, H1; 7 offen, 3 geschlossen, 3 überfällig M1 S1 H1,
 #   7 mit und 3 ohne Fälligkeit); die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod,
 #   NICHT in @hidden) 9 (M*, S*, SS1; 6 offen, 3 geschlossen, 2 überfällig, 6 mit und 3 ohne Fälligkeit).
+#
+# Sichtbarkeitsbaum (Q06, eigener Baum, damit die Zahlen oben unverändert bleiben): @vis "mc-sicht" mit Unterprojekt @vis_sub
+# "mc-sicht-sub" (beide öffentlich, Modul aktiv). Mitglieder: Anna und Berta (Bearbeiter), @vis_all (Rolle "alle Tickets"),
+# @vis_default (Rolle "alle nicht privaten Tickets", sieht eigene private) und @vis_own (Rolle "nur eigene Tickets", Autor/Bearbeiter);
+# alle drei mit allen drei Seitenrechten. Der Administrator sieht alles.
+#   @vis:     V1 Bug New T-3 2.0 Anna vV | V2 Feature Closed T+4 3.0 - | V3 Bug New T-2 4.0 Berta vV PRIVAT
+#             V4 Feature New - - @vis_own (nicht privat)
+#   @vis_sub: W1 Bug New T-1 1.0 Anna vV | W2 Feature Assigned - - - PRIVAT
+#   => sichtbar: Administrator und @vis_all 6 | @vis_default 4 (V1 V2 V4 W1) | @vis_own 1 (V4)
+# Zeitbuchungen im Sichtbarkeitsbaum: 2.0 T-3 V1 | 5.0 T-2 V3 (privat) | 1.0 T-1 W1 | 0.5 T-1 Projekt @vis ohne Ticket
 # Zeitbuchungen (Stunden, Datum, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 4.0 T-3 H1
 #   | 1.0 T-2 Projekt @main ohne Ticket | 2.5 T-1 M2 | 0.5 T M5
 # Versionen: vA "[mc] Version A" (@main, T+10), vB "[mc] Version B" (@sub, T+20),
@@ -70,6 +80,9 @@ module McTestWorld
     hr: [PERM_HR, :view_issues],
     none: [:view_issues]
   }.freeze
+
+  # Rollen des Sichtbarkeitsbaums (Q06): Name -> Ticketsichtbarkeit der Rolle (alle drei mit allen drei Seitenrechten)
+  VIS_ROLES = { all: 'all', default: 'default', own: 'own' }.freeze
 
   # Seite -> [Pfadanfang, Recht, Controllername]
   PAGES = {
@@ -134,8 +147,43 @@ module McTestWorld
     mc_time(@m2, 2.5, -1)
     mc_time(@m5, 0.5, 0)
 
+    mc_build_visibility_world(member_role)
+
     @archived.update_column(:status, Project::STATUS_ARCHIVED)
     @closed.update_column(:status, Project::STATUS_CLOSED)
+  end
+
+  # Sichtbarkeitsbaum (Q06), siehe Kopfkommentar
+  def mc_build_visibility_world(member_role)
+    @vis     = mc_project('[mc] Sicht', 'mc-sicht')
+    @vis_sub = mc_project('[mc] Sicht Unter', 'mc-sicht-sub', parent: @vis)
+    [@vis, @vis_sub].each(&:reload)
+    [@anna, @berta].each { |u| [@vis, @vis_sub].each { |p| User.add_to_project(u, p, member_role) } }
+
+    @vis_users = VIS_ROLES.to_h do |name, visibility|
+      role = Role.generate!(name: "[mc] Sicht #{name}", permissions: ACTOR_PERMS.fetch(:all), issues_visibility: visibility,
+                            users_visibility: 'all', assignable: true)
+      user = User.generate!(login: "mc_vis_#{name}", firstname: 'MC', lastname: "Sicht#{name.to_s.capitalize}",
+                            mail: "mc-vis-#{name}@example.test", password: PASSWORD, password_confirmation: PASSWORD,
+                            language: 'en')
+      [@vis, @vis_sub].each { |p| User.add_to_project(user, p, role) }
+      [name, user]
+    end
+    @vis_all = @vis_users[:all]
+    @vis_default = @vis_users[:default]
+    @vis_own = @vis_users[:own]
+    @vis_version = Version.generate!(project: @vis, name: '[mc] Version V', effective_date: @today + 10, sharing: 'descendants')
+
+    @v1 = mc_issue(@vis, 'V1', TRACKER_BUG, STATUS_NEW, due: -3, est: 2.0, assignee: @anna, version: @vis_version)
+    @v2 = mc_issue(@vis, 'V2', TRACKER_FEATURE, STATUS_CLOSED, due: 4, est: 3.0)
+    @v3 = mc_issue(@vis, 'V3', TRACKER_BUG, STATUS_NEW, due: -2, est: 4.0, assignee: @berta, version: @vis_version, private: true)
+    @v4 = mc_issue(@vis, 'V4', TRACKER_FEATURE, STATUS_NEW, assignee: @vis_own)
+    @w1 = mc_issue(@vis_sub, 'W1', TRACKER_BUG, STATUS_NEW, due: -1, est: 1.0, assignee: @anna, version: @vis_version)
+    @w2 = mc_issue(@vis_sub, 'W2', TRACKER_FEATURE, STATUS_ASSIGNED, private: true)
+    mc_time(@v1, 2.0, -3)
+    mc_time(@v3, 5.0, -2)
+    mc_time(@w1, 1.0, -1)
+    mc_time(nil, 0.5, -1, project: @vis)
   end
 
   def mc_restore_settings
@@ -154,10 +202,11 @@ module McTestWorld
   end
 
   # due: Tage relativ zu heute (nil = ohne Fälligkeit); Status wird nach dem Anlegen direkt gesetzt
-  def mc_issue(project, name, tracker, status, due: nil, est: nil, assignee: nil, version: nil, parent: nil)
+  def mc_issue(project, name, tracker, status, due: nil, est: nil, assignee: nil, version: nil, parent: nil, private: false)
     issue = Issue.generate!(project: project, subject: "[mc] #{name}", tracker_id: tracker, status_id: STATUS_NEW,
                             author: @mc_admin, due_date: (due && @today + due), estimated_hours: est,
-                            assigned_to: assignee, fixed_version: version, parent_issue_id: parent&.id)
+                            assigned_to: assignee, fixed_version: version, parent_issue_id: parent&.id,
+                            is_private: private)
     issue.update_column(:status_id, status) unless status == STATUS_NEW
     issue.reload
   end

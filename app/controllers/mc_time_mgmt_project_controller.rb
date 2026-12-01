@@ -3,60 +3,47 @@ class McTimeMgmtProjectController < ApplicationController
   layout 'base'
   before_action :find_project, :authorize
   menu_item :redmine_monitoring_controlling
-    
+
+  # Zeilen der Auswertungen (gleiche Feldnamen wie bisher, die Ansichten lesen sie unveraendert)
+  DueRow = Struct.new(:due_date, :estimated_hours, :sumestimatedhours, :sumspenthours)
+  VersionRow = Struct.new(:version, :effective_date, :estimated_hours, :sumestimatedhours, :sumspenthours)
+
   def index
     #tool instance
     tool = McTools.new
-    
+
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
     projectIds = tool.return_id_list(@project.id, :view_mc_time_mgmt_project)
-    stringSqlProjectsSubProjects = projectIds.join(', ')
-    
+
+    # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
+    issues = Issue.visible(User.current).where(project_id: projectIds)
+
     # total issues from the project and subprojects
-    @totalIssues = Issue.where(:project_id => projectIds).count
+    @totalIssues = issues.count
 
+    # je Faelligkeitsdatum: geplante Stunden der Tickets ohne Elternticket, kumuliert bis zum Datum, und gebuchte Stunden bis zum Datum
+    estimated_by_date = issues.where(parent_id: nil).where.not(due_date: nil)
+                              .group(:due_date).order(:due_date).sum(:estimated_hours)
+    spent_by_day = TimeEntry.where(project_id: projectIds).group(:spent_on).sum(:hours)
+    cumulated = 0.0
+    @issuesSpentHours = estimated_by_date.map do |due_date, hours|
+      cumulated += hours.to_f
+      DueRow.new(due_date, hours, cumulated, spent_by_day.sum { |day, spent| day <= due_date ? spent.to_f : 0.0 })
+    end
 
-    @issuesSpentHours = Issue.find_by_sql("select issues.due_date, sum(issues.estimated_hours) as estimated_hours,
-                                                  (select sum(i.estimated_hours)
-                                                  from issues i
-                                                  where i.project_id in (#{stringSqlProjectsSubProjects})
-                                                  /*and i.due_date is not null*/
-                                                  and i.due_date <= issues.due_date and i.parent_id is null) as sumestimatedhours,
-                                                  (select sum(hours) from time_entries where project_id in (#{stringSqlProjectsSubProjects}) and spent_on <= issues.due_date ) as sumspenthours
-                                                  from issues
-                                                  where issues.project_id in (#{stringSqlProjectsSubProjects})
-                                            /*and due_date is not null*/
-                                            and due_date <= issues.due_date
-                                            and parent_id is null
-                                            group by issues.due_date
-                                            order by due_date;")    
-                                        
-
-    @spentHoursByVersion = Issue.find_by_sql("select versions.name as version, versions.effective_date, sum(issues.estimated_hours) as estimated_hours, 
-                                             (select sum(i.estimated_hours) 
-                                              from issues i
-                                              where i.project_id in (#{stringSqlProjectsSubProjects})
-                                              and i.fixed_version_id = versions.id
-                                              /*and i.due_date is not null*/
-                                              and i.parent_id is null 
-                                              and i.due_date <= versions.effective_date) as sumestimatedhours,
-                                             (select sum(hours) 
-                                              from issues i, time_entries t
-                                              where i.project_id in (#{stringSqlProjectsSubProjects})
-                                              and i.project_id = t.project_id
-                                              and i.id = t.issue_id
-                                              and i.fixed_version_id = versions.id
-                                              and t.spent_on <= versions.effective_date) as sumspenthours
-                                             from issues, versions 
-                                             where issues.project_id in (#{stringSqlProjectsSubProjects})
-                                             and issues.parent_id is null
-                                             and issues.fixed_version_id = versions.id
-                                             and due_date <= versions.effective_date
-                                             group by versions.id, versions.name, versions.effective_date
-                                             order by versions.effective_date;")
-                                      
-
+    # je Zielversion: Tickets ohne Elternticket mit Faelligkeit bis zum Versionsdatum, Buchungen auf sichtbare Tickets der Version
+    with_version = issues.joins(:fixed_version)
+    estimated_by_version = with_version.where(parent_id: nil).where('issues.due_date <= versions.effective_date')
+                                       .group('versions.id').sum(:estimated_hours)
+    spent_by_version = with_version.joins(:time_entries)
+                                   .where('time_entries.project_id = issues.project_id')
+                                   .where('time_entries.spent_on <= versions.effective_date')
+                                   .group('versions.id').sum('time_entries.hours')
+    @spentHoursByVersion = Version.where(id: estimated_by_version.keys).order(:effective_date, :id).map do |version|
+      VersionRow.new(version.name, version.effective_date, estimated_by_version[version.id],
+                     estimated_by_version[version.id], spent_by_version[version.id])
+    end
   end
 
   private

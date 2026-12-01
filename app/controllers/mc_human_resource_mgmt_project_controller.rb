@@ -3,29 +3,37 @@ class McHumanResourceMgmtProjectController < ApplicationController
   layout 'base'
   before_action :find_project, :authorize
   menu_item :redmine_monitoring_controlling
-  
-  def index    
+
+  # Eine Zeile je Bearbeiter und Status (gleiche Feldnamen wie bisher, die Ansicht liest sie unveraendert)
+  AssigneeRow = Struct.new(:assigned_to_id, :assigned_first_name, :assigned_last_name, :id, :name, :totalassignedbystatuses)
+
+  def index
     #tool instance
     tool = McTools.new
-    
+
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
     projectIds = tool.return_id_list(@project.id, :view_mc_human_resource_mgmt_project)
-    stringSqlProjectsSubProjects = projectIds.join(', ')
-    
-    # total issues from the project and subprojects
-    @totalIssues = Issue.where(:project_id => projectIds).count
 
-    @statusesByAssigneds = Issue.find_by_sql("select assigned_to_id, (select firstname from users where id = assigned_to_id) as assigned_first_name, (select lastname from users where id = assigned_to_id) as assigned_last_name,
-                                              issue_statuses.id, issue_statuses.name, 
-                                         	    (select COUNT(1) 
-                                               from issues i 
-                                               where i.project_id in (#{stringSqlProjectsSubProjects})
-                                               and ((i.assigned_to_id = issues.assigned_to_id and i.assigned_to_id is not null)or(i.assigned_to_id is null and issues.assigned_to_id is null)) and i.status_id = issue_statuses.id) as totalassignedbystatuses
-                                               from issues, issue_statuses  
-                                               where project_id in (#{stringSqlProjectsSubProjects}) 
-                                               group by assigned_to_id, assigned_first_name, assigned_last_name, issue_statuses.id, issue_statuses.name
-                                               order by 2,3;")  || nil  
+    # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
+    issues = Issue.visible(User.current).where(project_id: projectIds)
+
+    # total issues from the project and subprojects
+    @totalIssues = issues.count
+
+    # Je Bearbeiter (nicht zugewiesen zuerst, dann nach Vor- und Nachname) und je Status die Zahl der sichtbaren Tickets
+    counts = issues.group(:assigned_to_id, :status_id).count
+    assignee_ids = counts.keys.map(&:first).uniq
+    assignees = Principal.where(id: assignee_ids.compact).order(:firstname, :lastname, :id).index_by(&:id)
+    ordered_ids = (assignee_ids.include?(nil) ? [nil] : []) + assignees.keys + (assignee_ids.compact - assignees.keys)
+    statuses = IssueStatus.order(:id).to_a
+    @statusesByAssigneds = ordered_ids.flat_map do |assigned_to_id|
+      assignee = assignees[assigned_to_id]
+      statuses.map do |status|
+        AssigneeRow.new(assigned_to_id, assignee&.firstname, assignee&.lastname, status.id, status.name,
+                        counts[[assigned_to_id, status.id]].to_i)
+      end
+    end
   end
 
   private

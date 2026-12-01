@@ -121,6 +121,16 @@ class McToolsTest < McUnitTest
     assert_equal 0, tools.returnTotalOfClosedTasks(@subsub.id, PERM_TASKS, @mc_admin)
   end
 
+  # Q06: der Fortschrittsbalken zählt nur Tickets, die der Benutzer nach Redmines Ticketsichtbarkeit sehen darf
+  def test_F06_zaehlung_folgt_der_ticketsichtbarkeit
+    # Sichtbarkeitsbaum: Administrator und "alle Tickets" 5 offen 1 geschlossen; "nicht private" ohne V3 und W2: 3 offen 1 geschlossen;
+    # "nur eigene": nur V4 (Bearbeiter)
+    { @mc_admin => [5, 1], @vis_all => [5, 1], @vis_default => [3, 1], @vis_own => [1, 0] }.each do |user, (open, closed)|
+      assert_equal open, tools.returnTotalOfOpenTasks(@vis.id, PERM_TASKS, user), "offen #{user.login}"
+      assert_equal closed, tools.returnTotalOfClosedTasks(@vis.id, PERM_TASKS, user), "geschlossen #{user.login}"
+    end
+  end
+
   def test_F06_zaehlung_ohne_tickets_ist_null
     leer = mc_project('[mc] Leer', 'mc-leer')
     assert_equal 0, tools.returnTotalOfOpenTasks(leer.id, PERM_TASKS, @mc_admin)
