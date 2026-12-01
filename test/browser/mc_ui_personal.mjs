@@ -124,6 +124,34 @@ test('F20 - Gestapelter Balken je Bearbeiter und Status (Q04 behoben): sechs Rei
   assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
 }, { allowPageErrors: FEHLER });
 
+test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden als Text beschriftet, in beiden Diagrammen; kein Dialog, kein eingeschleustes Element', async (s) => {
+  const { page } = s;
+  const VORNAME = '</script><svg onload=alert(1)>';
+  const GRUPPE = '</script><img src=x onerror=alert(2)>';
+  assert.equal(VORNAME.length, 30, 'der Vorname darf in Redmine höchstens 30 Zeichen haben');
+  await s.open('hr', 'mc-ui-xss', { charts: 2 });
+  await s.chart('containerColumnBar');
+  const stapel = await s.chart('containerStackedBar');
+  await page.waitForTimeout(1500);
+  // Reihenfolge der Abfrage: Gruppe (Vorname leer) vor dem Nutzer
+  const namen = [GRUPPE, VORNAME];
+  const saeulen = await s.chart('containerColumnBar');
+  assert.deepEqual(saeulen.categories, namen);
+  assert.deepEqual(stapel.categories, namen);
+  assert.deepEqual(saeulen.series[0].points.map((p) => p.y), [1, 1]);
+  // Highcharts 2.2.5 wertet <...> in Achsenbeschriftungen als Auszeichnung aus und lässt unbekannte Tags weg: die
+  // Beschriftung bleibt hier leer (Darstellung der Bibliothek, kein Skript); die Kategorien selbst sind der Name als Text.
+  for (const id of ['containerColumnBar', 'containerStackedBar']) {
+    const texte = await svgTexts(page, `#${id}`);
+    for (const t of namen) assert.ok(!texte.some((x) => x.includes('onerror') || x.includes('onload')), `Angriffstext als Beschriftung in ${id}: ${texte.join(' | ')}`);
+  }
+  // Nichts wurde eingeschleust oder ausgeführt
+  assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
+  assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
+  assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'beide Diagramme sind gezeichnet');
+  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
+}, { allowPageErrors: FEHLER });
+
 test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issues were found.", keine Diagramme, Highcharts-Fehler 13 und kein Fortschrittsbalken (Ist)', async (s) => {
   const { page } = s;
   await s.open('hr', 'mc-ui-leer', { progress: false });

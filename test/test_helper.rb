@@ -48,6 +48,10 @@ module McTestWorld
   STATUS_ASSIGNED = 2
   STATUS_CLOSED = 5
 
+  # Angriffstext für die Ausgabe-Tests (XSS-Regression): beendet einen Skriptblock und startet ein Element mit Ereignis;
+  # genau 30 Zeichen = grösster Vorname, den Redmine zulässt. Rein synthetisch.
+  ATTACK_TEXT = '</script><svg onload=alert(1)>'
+
   PERM_TASKS = :view_home_monitoring_controlling
   PERM_TIME = :view_mc_time_mgmt_project
   PERM_HR = :view_mc_human_resource_mgmt_project
@@ -69,7 +73,7 @@ module McTestWorld
   }.freeze
 
   SETTING_KEYS = %w[default_issue_start_date_to_creation_date parent_issue_dates
-                    parent_issue_priority parent_issue_done_ratio].freeze
+                    parent_issue_priority parent_issue_done_ratio issue_group_assignment].freeze
 
   def mc_build_world
     @mc_old_settings = SETTING_KEYS.to_h { |k| [k, Setting.send(k)] }

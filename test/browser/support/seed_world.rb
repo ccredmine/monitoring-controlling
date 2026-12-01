@@ -19,6 +19,9 @@
 #   mc-ui-eltern     "[mc-ui] Eltern"       Modul aktiv, keine eigenen Tickets (Q09: Oberprojekt mit Ticket nur im Unterprojekt)
 #   mc-ui-kind       "[mc-ui] Kind"         Unterprojekt von mc-ui-eltern, ein Ticket K1 (offen, T+4, 2.0h, Anna)
 #   mc-ui-modul      "[mc-ui] Modul"          Modul NICHT aktiv (F02: Aktivieren/Deaktivieren durch den Test)
+#   mc-ui-xss        "[mc-ui] Angriff"        Modul aktiv; Bearbeiter, Gruppe und Zielversion mit Skriptende im Namen (Q01, Q05):
+#                    Nutzer mc_ui_xss (Vorname = Angriffstext, 30 Zeichen), Gruppe mit Skriptende im Gruppennamen,
+#                    Version mit Angriffstext als Namen; Tickets X1 (Nutzer, Version), X2 (Gruppe)
 #   T = heute
 #   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
 #              M4 Typ2 "In Bearbeitung"(zweiter offener Status) ohne Faelligkeit, nicht zugewiesen
@@ -40,6 +43,9 @@ User.current = admin
 # Die Browser-Tests (F27) stellen die Sprache eines Kontos kurz um und danach zurueck. Bricht ein Lauf dazwischen ab,
 # bliebe das Konto in der falschen Sprache. Deshalb steht die Sprache der Testkonten nach dem Seed immer auf Englisch.
 User.where(login: %w[admin manager entwickler reporter ohnerechte]).where.not(language: 'en').update_all(language: 'en')
+
+# Gruppen als Bearbeiter (Q01: Gruppenname als Beschriftung der Personal-Seite)
+Setting.issue_group_assignment = '1'
 
 trackers = Tracker.sorted.to_a
 raise 'Es werden mindestens zwei Tracker erwartet' if trackers.size < 2
@@ -82,6 +88,15 @@ end
 anna = mc_user('mc_ui_anna', 'Anna', 'Alpha')
 berta = mc_user('mc_ui_berta', 'Berta', 'Beta')
 
+# Angriffstexte fuer die Ausgabetests (XSS-Regression, rein synthetisch): Skriptende, danach ein Element mit Ereignis.
+# Der Vorname darf in Redmine hoechstens 30 Zeichen haben; der erste Text hat genau 30.
+XSS_USER = '</script><svg onload=alert(1)>'
+XSS_GROUP = '</script><img src=x onerror=alert(2)>'
+XSS_VERSION = '</script><svg onload=alert(3)>'
+raise 'Angriffstext fuer den Vornamen hat nicht 30 Zeichen' unless XSS_USER.length == 30
+xss_user = mc_user('mc_ui_xss', XSS_USER, 'Angriff')
+xss_group = Group.find_by(lastname: XSS_GROUP) || Group.create!(lastname: XSS_GROUP)
+
 def mc_project(name, identifier, modules:, parent: nil, trackers:)
   project = Project.find_by(identifier: identifier)
   unless project
@@ -103,7 +118,11 @@ undat = mc_project('[mc-ui] Undatiert', 'mc-ui-undatiert', modules: mc_modules, 
 eltern = mc_project('[mc-ui] Eltern', 'mc-ui-eltern', modules: mc_modules, trackers: [tr1, tr2])
 kind = mc_project('[mc-ui] Kind', 'mc-ui-kind', modules: mc_modules, parent: eltern, trackers: [tr1, tr2])
 modul = mc_project('[mc-ui] Modul', 'mc-ui-modul', modules: base_modules, trackers: [tr1, tr2])
-projects = [main, sub, leer, undat, eltern, kind, modul]
+xss = mc_project('[mc-ui] Angriff', 'mc-ui-xss', modules: mc_modules, trackers: [tr1, tr2])
+projects = [main, sub, leer, undat, eltern, kind, modul, xss]
+# Redmine sortiert Projekte gleicher Ebene nach Namen und verschiebt beim Anlegen die Werte lft/rgt der anderen;
+# die zuvor angelegten Objekte sind danach veraltet (Version-Pruefung: "undefined method lft for nil")
+projects.each(&:reload)
 ids = projects.map(&:id)
 
 # Ausgangszustand von mc-ui-modul: Modul aus (ein abgebrochener Lauf von F02 soll Folgelaeufe nicht stoeren)
@@ -127,6 +146,8 @@ projects.each { |p| mc_member(manager, p, full) }
 mc_member(entwickler, main, only_tasks)
 [main, sub, undat, kind].each { |p| mc_member(anna, p, member) }
 [main, sub, undat].each { |p| mc_member(berta, p, member) }
+mc_member(xss_user, xss, member)
+Member.find_by(user_id: xss_group.id, project_id: xss.id) || Member.create!(principal: xss_group, project: xss, roles: [member])
 
 # Tickets und Zeitbuchungen neu aufbauen
 TimeEntry.where(project_id: ids).delete_all
@@ -138,6 +159,9 @@ va = Version.find_by(project_id: main.id, name: '[mc-ui] Version A') ||
      Version.create!(project: main, name: '[mc-ui] Version A', effective_date: today + 10, status: 'open')
 vb = Version.find_by(project_id: sub.id, name: '[mc-ui] Version B') ||
      Version.create!(project: sub, name: '[mc-ui] Version B', effective_date: today + 20, status: 'open')
+vx = Version.find_by(project_id: xss.id, name: XSS_VERSION) ||
+     Version.create!(project: xss, name: XSS_VERSION, effective_date: today + 15, status: 'open')
+Version.where(id: vx.id).update_all(effective_date: today + 15)
 Version.where(id: va.id).update_all(effective_date: today + 10)
 Version.where(id: vb.id).update_all(effective_date: today + 20)
 
@@ -166,6 +190,8 @@ s1 = mc_issue(sub, 'S1', tr1, st_new, author: admin, due: -2, est: 3.0, assignee
 s2 = mc_issue(sub, 'S2', tr1, st_closed, author: admin)
 mc_issue(undat, 'U1', tr1, st_new, author: admin)
 mc_issue(kind, 'K1', tr1, st_new, author: admin, due: 4, est: 2.0, assignee: anna)
+mc_issue(xss, 'X1', tr1, st_new, author: admin, due: -3, est: 2.0, assignee: xss_user, version: vx)
+mc_issue(xss, 'X2', tr1, st_new, author: admin, due: 5, est: 1.0, assignee: xss_group)
 
 def mc_time(project, issue, hours, days, user)
   TimeEntry.create!(project: project, issue: issue, user: user, hours: hours, spent_on: Date.today + days,

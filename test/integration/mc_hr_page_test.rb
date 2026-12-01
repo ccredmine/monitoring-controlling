@@ -14,9 +14,9 @@ class McHrPageTest < McIntegrationTest
   end
 
   def categories_of(container)
-    list = response.body[/renderTo: '#{container}'.*?categories:\s*\[(.*?)\]/m, 1]
+    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[.*?\])/m, 1]
     assert list, "Achse von #{container} nicht gefunden"
-    list.scan(/"([^"]*)"/).flatten
+    JSON.parse(list)
   end
 
   # F19 ----------------------------------------------------------------------
@@ -37,7 +37,7 @@ class McHrPageTest < McIntegrationTest
     get_hr
     assert_equal %w[unassigned Anna Berta], categories_of('containerColumnBar')
     # unzugewiesen: M4 S2 AR1 CL1 SS1 = 5, Anna: M1 M2 M6 = 3, Berta: M3 M5 S1 H1 = 4
-    expected = "data: [{y: 5, user_id: 0},{y: 3, user_id: #{@anna.id}},{y: 4, user_id: #{@berta.id}},]"
+    expected = %(data: [{"y":5,"user_id":0},{"y":3,"user_id":#{@anna.id}},{"y":4,"user_id":#{@berta.id}}])
     assert_includes mc_squash, mc_squash(expected)
   end
 
@@ -63,14 +63,36 @@ class McHrPageTest < McIntegrationTest
   def test_F19_unterprojekt_nur_eigener_zweig
     get_hr(@sub, user: @mc_admin)
     assert_equal %w[unassigned Berta], categories_of('containerColumnBar')
-    assert_includes mc_squash, mc_squash('data: [{y: 2, user_id: 0},{y: 1, user_id: ' + @berta.id.to_s + '},]')
+    assert_includes mc_squash, mc_squash(%(data: [{"y":2,"user_id":0},{"y":1,"user_id":#{@berta.id}}]))
   end
 
-  def test_F19_vorname_wird_nicht_maskiert_ausgegeben
-    @anna.update_column(:firstname, 'A</script>')
+  # Q01: Bearbeitername (Vorname, bei Gruppen der Gruppenname) darf den Skriptblock nicht verlassen
+  def test_F19_vorname_mit_skriptende_bleibt_text_in_beiden_diagrammen
+    assert_equal 30, ATTACK_TEXT.length
+    @anna.update!(firstname: ATTACK_TEXT) # der Vorname darf höchstens 30 Zeichen haben, der Angriffstext hat genau 30
     get_hr
-    # Ist-Verhalten (Q01): .inspect.html_safe, der Vorname landet roh im Skript
-    assert_includes response.body, '"A</script>"'
+    assert_not_includes response.body, '</script><svg'
+    assert_not_includes response.body, '<svg onload'
+    # die Beschriftung bleibt der Name als Text und das Skript ist weiter gültiges JSON/JavaScript
+    assert_equal ['unassigned', ATTACK_TEXT, 'Berta'], categories_of('containerColumnBar')
+    assert_equal ['unassigned', ATTACK_TEXT, 'Berta'], categories_of('containerStackedBar')
+    assert_includes response.body, '\\u003c/script\\u003e\\u003csvg onload=alert(1)\\u003e'
+    # alle Skriptblöcke der Seite sind weiter geschlossen: gleich viele <script> wie </script>
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
+  end
+
+  def test_F19_gruppenname_als_bearbeiter_bleibt_text
+    Setting.issue_group_assignment = '1' # Gruppen als Bearbeiter zulassen (wird nach dem Test zurückgesetzt)
+    role = Role.find_by!(name: '[mc] Mitglied')
+    group = Group.generate!(lastname: ATTACK_TEXT)
+    Member.create!(project: @main, principal: group, roles: [role])
+    @main.reload # Redmine merkt sich die zuweisbaren Benutzer je Projekt
+    mc_issue(@main, 'G1', TRACKER_BUG, STATUS_NEW, assignee: group)
+    get_hr
+    assert_not_includes response.body, '</script><svg'
+    assert_includes categories_of('containerColumnBar'), ATTACK_TEXT
+    assert_includes categories_of('containerStackedBar'), ATTACK_TEXT
+    assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
   end
 
   # F20 ----------------------------------------------------------------------

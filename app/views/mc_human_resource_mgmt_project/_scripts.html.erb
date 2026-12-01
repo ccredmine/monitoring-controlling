@@ -1,3 +1,16 @@
+<%
+# Je Bearbeiter eine Zeile der Abfrage (Reihenfolge wie die Datenreihen): Beschriftung, Ticketzahl, Nutzer-ID.
+# Bearbeiter ohne Zuweisung: Text "unassigned", Nutzer-ID 0. Beschriftung: Vorname, sonst Nachname (bei Gruppen der Gruppenname).
+# Alle Werte gehen als JSON (json_escape) in die Skripte, damit kein Name den Skriptblock verlassen kann.
+assignees = @statusesByAssigneds.group_by(&:assigned_to_id).map do |assigned_to_id, rows|
+  label = if assigned_to_id.nil?
+    t(:hr_unassigned_issue_label)
+  else
+    rows[0].assigned_first_name.length > 0 ? rows[0].assigned_first_name : rows[0].assigned_last_name
+  end
+  { label: label, total: rows.map { |a| a.totalassignedbystatuses.to_i }.sum, user_id: assigned_to_id.to_i }
+end
+%>
 <!--
  Column Bar chart
 -->
@@ -20,11 +33,7 @@ $(document).ready(function() {
 			text: '<%=t :hr_columnbar_title_label%>'
 		},
 		xAxis: {
-			categories: [
-				<% @statusesByAssigneds.group_by(&:assigned_to_id).each do |s, t| %>
-				 <%= (s.nil? ? t(:hr_unassigned_issue_label) : (t[0].assigned_first_name.length > 0 ? t[0].assigned_first_name : t[0].assigned_last_name) ).inspect.html_safe%>,
-				<%end%>
-			],
+			categories: <%= raw json_escape(assignees.map { |a| a[:label] }.to_json) %>,
 			scrollbar: {
 		        enabled: true
 		    },
@@ -65,10 +74,7 @@ $(document).ready(function() {
 			}
 		},
         series: [{
-                data: [<% @statusesByAssigneds.group_by(&:assigned_to_id).each do |s, t| %>
-                        {y: <%= t.map{|a| a.totalassignedbystatuses.to_i}.sum.inspect.html_safe%>, user_id: <%= (s.nil? ? 0 : s) %>},
-                        <%end%>
-                        ],
+                data: <%= raw json_escape(assignees.map { |a| { y: a[:total], user_id: a[:user_id] } }.to_json) %>,
                 dataLabels: {
                         enabled: true,
                         rotation: -90,
@@ -109,11 +115,7 @@ $(document).ready(function() {
 		},
 
 		xAxis: {
-			categories: [
-						<% @statusesByAssigneds.group_by(&:assigned_to_id).each do |s, t| %>
-						 <%= (s.nil? ? t(:hr_unassigned_issue_label) : (t[0].assigned_first_name.length > 0 ? t[0].assigned_first_name : t[0].assigned_last_name) ).inspect.html_safe%>,
-						<%end%>
-					    ]
+			categories: <%= raw json_escape(assignees.map { |a| a[:label] }.to_json) %>
 		},
 
 		yAxis: {
