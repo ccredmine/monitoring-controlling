@@ -38,10 +38,10 @@
 	    <%else%>	
 	     <b><a href="#hiddenModalContentUnmanageable" title='<%= issue.typemanagement %>: <%= issue.totalissues %>' data-modal-title='<%= issue.typemanagement %>: <%= issue.totalissues %>' class="mc-modal-link" onclick="showModal('hiddenModalContentUnmanageable', '600px', this.dataset.modalTitle); return false;"><%= issue.typemanagement %>: <%= issue.totalissues %></a></b>
 	     <div><%= t :unmanageable_text_tip %></div>
-	     <div id="hiddenModalContentUnmanageable" class="mc-modal-content" style="display: none;">
+	     <div id="hiddenModalContentUnmanageable" class="mc-modal-content hidden">
 	      <% @unmanagementissues.each do |unmanagementissue| %>
 	       <% link_unmanagementissue = unmanagementissue.id.to_s+' - '+unmanagementissue.subject %>
-	       <div style="font-size: 11px; margin-left: 5px;"><%= link_to link_unmanagementissue, unmanagementissue %></div>
+	       <div class="mc-modal-item"><%= link_to link_unmanagementissue, unmanagementissue %></div>
 	      <%end%>
 	     </div>
 	    <%end%>
@@ -57,11 +57,11 @@
 	   <div>
 	    <%if (issue.id == 2)%>
 	     <b><a href="#hiddenModalContentOverdue" title='<%=issue.typeissue%>(<%=issue.totalissuedelayed%>)' data-modal-title='<%=issue.typeissue%>(<%=issue.totalissuedelayed%>)' class="mc-modal-link" onclick="showModal('hiddenModalContentOverdue', '600px', this.dataset.modalTitle); return false;"><%=issue.typeissue%>: <%=issue.totalissuedelayed%></a></b>
-	     <div id="hiddenModalContentOverdue" class="mc-modal-content" style="display: none;">
+	     <div id="hiddenModalContentOverdue" class="mc-modal-content hidden">
 	     <% @overdueissues.each do |delayed| %>
 	      <%link_name = delayed.id.to_s+' - '+delayed.subject%>
-	      <div style="font-size: 11px; margin-left: 5px;">
-	       <%= link_to link_name, delayed %> - <span style="color: red;"><%= (Date.today - delayed.due_date).to_i %> <%= t :days_late_text %></span>
+	      <div class="mc-modal-item">
+	       <%= link_to link_name, delayed %> - <span class="mc-overdue-days"><%= (Date.today - delayed.due_date).to_i %> <%= t :days_late_text %></span>
 	      </div>
 	     <%end%>
 	     </div>

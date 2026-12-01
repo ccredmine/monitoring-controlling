@@ -81,3 +81,13 @@ div.mc-modal-content {
     max-height: 400px;
     overflow-y: auto;
 }
+
+/* Eintraege in den Dialogen (vorher Inline-Style) */
+div.mc-modal-item {
+    font-size: 11px;
+    margin-left: 5px;
+}
+
+span.mc-overdue-days {
+    color: red;
+}

@@ -335,7 +335,7 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentUnmanageable' do |links|
       assert_includes links.first['onclick'], "showModal('hiddenModalContentUnmanageable', '600px', this.dataset.modalTitle)"
     end
-    assert_select 'div#hiddenModalContentUnmanageable[style=?]', 'display: none;'
+    assert_select 'div#hiddenModalContentUnmanageable.hidden'
   end
 
   def test_F13_liste_enthaelt_kein_ticket_aus_archiviertem_projekt
