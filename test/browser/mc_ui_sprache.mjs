@@ -3,10 +3,9 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q26: feste Texte "Progress", "Tarefas por Situação", "Tarefas atrasadas", Highcharts-Menütexte
 // englisch). Die Sprache des Kontos "manager" wird je Test umgestellt und am Ende (auch bei Abbruch) zurückgestellt.
 // Erwartete Texte stammen aus config/locales/<Sprache>.yml des Plugins (support/common.mjs: localeValue).
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER } from './support/harness.mjs';
 import { svgTexts, serverToday, addDays, strftime, localeValue } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const SPRACHEN = ['de', 'en', 'fr', 'pl', 'pt-BR', 'ru', 'tr', 'zh'];
 
 /** Text der Sprachdatei; fehlt der Schlüssel dort, gilt wie in Redmine der englische Text (Rückfall). */
@@ -51,12 +50,13 @@ async function pruefeSprache(s, lang) {
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('container', 0, 0), `Neu: 4 ${L('tasks_label')}`);
   // Dialog der Überfälligen: Titel und Verzugstage übersetzt
-  await page.locator('a.thickbox', { hasText: new RegExp(`^${L('overdue_label').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: 2$`) }).click();
-  await page.locator('#TB_window').waitFor();
-  assert.equal((await page.locator('#TB_ajaxWindowTitle').innerText()).trim(), `${L('overdue_label')}(2)`);
-  const verzug = (await page.locator('#TB_ajaxContent').innerText()).replace(/\s+/g, ' ');
+  await page.locator('a.mc-modal-link', { hasText: new RegExp(`^${L('overdue_label').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: 2$`) }).click();
+  const dialog = page.locator('.ui-dialog.modal', { has: page.locator('#hiddenModalContentOverdue') });
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal((await dialog.locator('.ui-dialog-title').innerText()).trim(), `${L('overdue_label')}(2)`);
+  const verzug = (await page.locator('#hiddenModalContentOverdue').innerText()).replace(/\s+/g, ' ');
   assert.ok(verzug.includes(`5 ${L('days_late_text')}`) && verzug.includes(`2 ${L('days_late_text')}`), verzug);
-  await page.locator('#TB_closeWindowButton').click();
+  await dialog.locator('.ui-dialog-titlebar-close').click();
 
   // ---- Zeit-Seite ----
   res = await seiteLaden(s, 'time', 'mc-ui', 3);
@@ -92,7 +92,7 @@ async function pruefeSprache(s, lang) {
 for (const lang of SPRACHEN) {
   test(`F27 - Sprache ${lang}: Menü, Überschriften, Diagrammtitel, Reihennamen, Datumsformat, Tooltips, Dialog und Fehlertexte aus der Sprachdatei (feste Texte Q26)`, async (s) => {
     await pruefeSprache(s, lang);
-  }, { allowPageErrors: FEHLER });
+  });
 }
 
 test('F27 - Sprache ohne Plugin-Übersetzung (es): Menü, Überschriften und Diagramme fallen auf Englisch zurück, Redmine-Oberfläche spanisch', async (s) => {
@@ -114,6 +114,6 @@ test('F27 - Sprache ohne Plugin-Übersetzung (es): Menü, Überschriften und Dia
   const heute = serverToday(res);
   const zeit = (await s.charts()).find((c) => c.id === 'containerSpentHours');
   assert.deepEqual(zeit.categories, [-10, -5, -2, 3, 7].map((n) => strftime(addDays(heute, n), L('default_date_format'))));
-}, { allowPageErrors: FEHLER });
+});
 
 run();

@@ -1,6 +1,6 @@
 // Browser-Tests F01 bis F04: Plugin-Liste, Projekt-Modul, Rollenrechte, Reiter im Projektmenue.
 // Ist-Verhalten, auch wo fehlerhaft. Voraussetzung: Testwelt aus support/seed_world.rb (siehe run.sh).
-import { test, run, assert, url, eventually, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, url, eventually, HC13_FEHLER } from './support/harness.mjs';
 
 const MENU_LINK = '#main-menu a.redmine-monitoring-controlling';
 const MODUL_BOX = '#project_enabled_module_names_monitoring_controlling_project';
@@ -83,7 +83,7 @@ test('F02 - Modul-Checkbox "Monitoring & Controlling by Project" in den Projekte
   await s.goto('/projects/mc-ui-modul');
   assert.equal(await page.locator(MENU_LINK).count(), 0);
   for (const seite of SEITEN) assert.equal((await s.goto(s.path(seite, 'mc-ui-modul'))).status(), 403, `${seite} nach Deaktivieren`);
-}, { user: 'admin', allowPageErrors: [TOOLTIP_FEHLER, HC13_FEHLER] });
+}, { user: 'admin', allowPageErrors: [HC13_FEHLER] });
 
 test('F02 - Projektverwalter ohne Recht "Module auswaehlen" sieht die Modul-Checkbox nicht (Rolle "[mc-ui] voll")', async (s) => {
   // Ist (Redmine-Regel, nicht Plugin): edit_project allein genuegt nicht; die Checkbox erscheint nur mit select_project_modules
@@ -157,7 +157,7 @@ test('F03 F24 - Recht aktivieren wirkt auf genau eine Seite und wird zurückgest
     for (const [recht] of RECHTE) haken.push(await a.page.isChecked(`input[name="role[permissions][]"][value="${recht}"]`));
     assert.deepEqual(haken, [true, false, false]);
   });
-}, { user: 'entwickler', allowPageErrors: [TOOLTIP_FEHLER] });
+}, { user: 'entwickler',  });
 
 // ---- F04 ----
 
@@ -178,7 +178,7 @@ test('F04 - Projektmenü: Reiter "Monitoring & Controlling" führt auf die Tasks
     // der Reiter zeigt immer auf die Tasks-Seite, auch wenn er auf Zeit-/Personal-Seite markiert ist
     assert.equal(await aktiv.getAttribute('href'), '/home_monitoring_controlling_project/index/mc-ui');
   }
-}, { allowPageErrors: [TOOLTIP_FEHLER] });
+}, {  });
 
 test('F04 - Reiter nur mit aktivem Modul und Recht view_home_monitoring_controlling (Rolle nur Tasks sieht ihn; ohne Modul, Nichtmitglied, ohne Rechte nicht)', async (s) => {
   const { page } = s;
@@ -198,6 +198,6 @@ test('F04 - Reiter nur mit aktivem Modul und Recht view_home_monitoring_controll
       assert.equal((await n.goto(n.path('tasks'))).status(), 403, `${konto}: Tasks-Seite`);
     });
   }
-}, { allowPageErrors: [TOOLTIP_FEHLER] });
+}, {  });
 
 run();

@@ -96,7 +96,6 @@ async function loginState(user) {
 }
 
 // Bekannte Ist-Fehler der Plugin-Seiten
-export const TOOLTIP_FEHLER = /\.tooltip is not a function/;       // Q03: jQuery 1.7.1 ohne jQuery UI ueberschreibt Redmines jQuery
 export const HC13_FEHLER = /highcharts\.com\/errors\/13/;       // F21: Skripte ohne Container (Projekt ohne Tickets)
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -121,18 +120,25 @@ async function makeSession(user, cleanups) {
   const pageErrors = [];     // nicht abgefangene JavaScript-Ausnahmen (Seite und Popups)
   const consoleErrors = [];  // console.error-Meldungen und fehlgeschlagene Ressourcen des Browsers
   const responses = [];      // { url, status } aller Antworten (Seite)
+  const failedRequests = []; // fehlgeschlagene Anfragen an den Stapel (Status >= 400 oder Netzfehler) ausser Seitenaufrufen selbst
   const dialogs = [];
   const watch = (p) => {
     p.on('pageerror', (e) => pageErrors.push(String(e.message || e)));
     p.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
-    p.on('response', (r) => responses.push({ url: r.url(), status: r.status() }));
+    p.on('response', (r) => {
+      responses.push({ url: r.url(), status: r.status() });
+      if (r.status() >= 400 && r.request().resourceType() !== 'document') failedRequests.push(`${r.status()} ${r.url()}`);
+    });
+    p.on('requestfailed', (r) => {
+      if (new URL(r.url()).host === base.host && r.resourceType() !== 'document') failedRequests.push(`${r.failure() ? r.failure().errorText : 'Netzfehler'} ${r.url()}`);
+    });
     p.on('dialog', (d) => { dialogs.push({ type: d.type(), message: d.message() }); d.accept(); });
   };
   watch(page);
   const popups = [];         // neue Fenster (window.open), z. B. nach Klick auf eine Saeule
   ctx.on('page', (p) => { popups.push(p); watch(p); });
 
-  const s = { user, ctx, page, pageErrors, consoleErrors, responses, dialogs, popups, blocked: expectedBlocked, allowedBlocked: [] };
+  const s = { user, ctx, page, pageErrors, consoleErrors, responses, failedRequests, dialogs, popups, blocked: expectedBlocked, allowedBlocked: [] };
 
   // Highcharts 2.2.5 kennt kein Highcharts.charts. Dieser Haken (nur Beobachtung, kein Eingriff in die Seite) sammelt jedes
   // erzeugte Diagramm in window.__mcCharts. Er laeuft zu DOMContentLoaded vor den $(document).ready-Bloecken des Plugins,
@@ -410,7 +416,8 @@ const tests = [];
  * Registriert einen Test. fn bekommt t (Sitzung mit Helfern, siehe makeSession).
  * Optionen: user (Login-Name, Vorgabe "manager"; null = anonym), allowPageErrors (true oder Liste von RegExp:
  * JavaScript-Ausnahmen der Seite, die Teil des festgehaltenen Ist-Verhaltens sind; bei einer Liste scheitert der Test an
- * jedem anderen Fehler. Auf allen Plugin-Seiten gilt TOOLTIP_FEHLER).
+ * jedem anderen Fehler). Jeder Test scheitert ausserdem an fehlgeschlagenen Anfragen an den Stapel (Unterressourcen mit
+ * Status >= 400 oder Netzfehler) und an Konsolen-Fehlermeldungen; Ausnahmen gibt es nicht.
  */
 export function test(name, fn, options = {}) { tests.push({ name, fn, options }); }
 
@@ -445,6 +452,13 @@ export async function run() {
         const list = Array.isArray(allow) ? allow : [];
         const unexpected = session.pageErrors.filter((m) => !list.some((re) => re.test(m)));
         assert.deepEqual(unexpected, [], 'unerwartete JavaScript-Fehler auf der Seite');
+      }
+      // Jeder Test prueft zusaetzlich: keine fehlgeschlagene Anfrage an den Stapel (404 eines Bildes, Skripts ...) und keine
+      // Konsolen-Fehlermeldung ausser den "Failed to load resource"-Zeilen (die deckt failedRequests ab, auch fuer Seitenaufrufe
+      // gewollter 403/404 gilt: nur Unterressourcen zaehlen)
+      assert.deepEqual(session.failedRequests, [], 'fehlgeschlagene Anfragen');
+      if (allow !== true) {
+        assert.deepEqual(session.consoleErrors.filter((m) => !/^Failed to load resource/.test(m) && !(Array.isArray(allow) && allow.some((re) => re.test(m)))), [], 'Konsolen-Fehlermeldungen');
       }
       const strays = session.blocked.filter((u) => !session.allowedBlocked.some((re) => re.test(u)));
       assert.deepEqual(strays, [], 'Anfragen an fremde Hosts, die der Test nicht erklaert hat');

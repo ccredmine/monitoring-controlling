@@ -75,3 +75,9 @@ div.mini_chart_note {
     margin: 0 auto;
     float: left;
 }
+
+/* Inhalt der Redmine-Dialoge (Unmanageable/Overdue): wie vorher 400 px hoch, danach scrollen */
+div.mc-modal-content {
+    max-height: 400px;
+    overflow-y: auto;
+}

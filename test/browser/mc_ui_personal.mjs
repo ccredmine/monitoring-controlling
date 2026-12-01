@@ -1,10 +1,8 @@
 // Browser-Tests F19-F21 (Seite "Human Resource Management": Tickets je Bearbeiter, gestapelter Balken, Projekt ohne Tickets).
-// Ist-Verhalten, auch wo fehlerhaft (Q03, Q28, F21); F20 nach Behebung von Q04. Voraussetzung: Testwelt aus support/seed_world.rb
+// Ist-Verhalten, auch wo fehlerhaft (Q28, F21); F20 nach Behebung von Q04. Voraussetzung: Testwelt aus support/seed_world.rb
 // (Bearbeiter: nicht zugewiesen 2 = M4 + S2, Anna 3 = M1 M2 M6, Berta 3 = M3 M5 S1).
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER } from './support/harness.mjs';
 import { svgTexts, STATUS, XSS_STATUS, chartText, gezeichnet } from './support/common.mjs';
-
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
 async function personalSeite(s, ident = 'mc-ui') {
   await s.open('hr', ident, { charts: 2 });
@@ -37,7 +35,7 @@ test('F19 - Tickets je Bearbeiter: Säulen für nicht zugewiesen 2 / Anna 3 / Be
   assert.equal(await s.hoverPoint('containerColumnBar', 0, 1), 'Annatask(s): 3');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('containerColumnBar', 0, 2), 'Bertatask(s): 3');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F19 - Klick auf eine Säule öffnet die Ticketliste des Bearbeiters in einem neuen Fenster (Anna: M1 M2 M6, Berta: M3 M5 S1; nicht zugewiesen: Nutzer 0, leere Liste)', async (s) => {
   const { page } = s;
@@ -66,7 +64,7 @@ test('F19 - Klick auf eine Säule öffnet die Ticketliste des Bearbeiters in ein
   assert.deepEqual(await betreffe(popup), []);
   assert.equal(await popup.locator('p.nodata').count(), 1, 'Hinweis "Keine Daten"');
   await popup.close();
-}, { allowPageErrors: FEHLER });
+});
 
 test('F20 - Gestapelter Balken je Bearbeiter und Status (Q04 behoben): sechs Reihen mit den richtigen Zahlen je Bearbeiter, Tooltip "<Status>: <n>", Klick öffnet die gefilterte Ticketliste, kein Skriptfehler', async (s) => {
   const { page } = s;
@@ -121,8 +119,8 @@ test('F20 - Gestapelter Balken je Bearbeiter und Status (Q04 behoben): sechs Rei
     assert.deepEqual(await betreffe(popup), betreffeErwartet, `${status} / ${c.categories[bearbeiter]}`);
     await popup.close();
   }
-  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
-}, { allowPageErrors: FEHLER });
+  assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
+});
 
 test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden als Text beschriftet, in beiden Diagrammen; kein Dialog, kein eingeschleustes Element', async (s) => {
   const { page } = s;
@@ -150,8 +148,8 @@ test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden 
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
   assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'beide Diagramme sind gezeichnet');
   assert.equal(await page.locator('.central_charts a[href^="javascript"], .central_charts tspan[onclick]').count(), 0, 'kein Link im Diagramm');
-  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
-}, { allowPageErrors: FEHLER });
+  assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
+});
 
 test('F20 - Q19: Statusname mit Skriptende bleibt Reihenname im gestapelten Balken; kein Dialog, kein eingeschleustes Element', async (s) => {
   const { page } = s;
@@ -164,8 +162,8 @@ test('F20 - Q19: Statusname mit Skriptende bleibt Reihenname im gestapelten Balk
   assert.equal(reihe.points.reduce((summe, p) => summe + p.y, 0), 3, 'drei Tickets mit dem umbenannten Status (X1 X2 X3)');
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
-  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
-}, { allowPageErrors: FEHLER });
+  assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
+});
 
 test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issues were found.", keine Diagramme, Highcharts-Fehler 13 und kein Fortschrittsbalken (Ist)', async (s) => {
   const { page } = s;
@@ -182,6 +180,6 @@ test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issue
   // Hauptprojekt mit Tickets zum Vergleich: der Fortschrittsbalken ist da
   await s.open('hr', 'mc-ui', { charts: 2 });
   assert.equal(await page.locator('#progressbar svg').count(), 1);
-}, { allowPageErrors: FEHLER });
+}, { allowPageErrors: [HC13_FEHLER] });
 
 run();

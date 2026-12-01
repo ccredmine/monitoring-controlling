@@ -1,10 +1,9 @@
 // Browser-Tests F08-F15 (Seite "Tasks Management": Statusdiagramme, Tracker, Management, Überfällige, Projekt ohne Tickets).
-// Ist-Verhalten, auch wo fehlerhaft (Q03, Q13, Q14, Q23, Q26). Voraussetzung: Testwelt aus support/seed_world.rb
+// Ist-Verhalten, auch wo fehlerhaft (Q13, Q14, Q26). Voraussetzung: Testwelt aus support/seed_world.rb
 // (mc-ui mit Unterprojekt: 8 Tickets, 5 offen, 3 geschlossen, 2 überfällig; Neu 4, In Bearbeitung 1, Erledigt 3).
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER, eventually } from './support/harness.mjs';
 import { svgTexts, chartText, gezeichnet, XSS_PROJEKT, XSS_STATUS, XSS_TRACKER, TRACKER } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const STATUS_ALLE = ['Neu', 'In Bearbeitung', 'Gelöst', 'Feedback', 'Erledigt', 'Abgewiesen'];
 
 /** Öffnet die Aufgaben-Seite und wartet, bis alle sieben Diagramme (mit Fortschrittsbalken) gezeichnet und stabil sind. */
@@ -33,7 +32,7 @@ test('F08 F09 - Statusübersicht: Überschrift mit Gesamtzahl und überfälligen
   for (const t of ['Neu: 50.00 %', 'In Bearbeitung: 12.50 %', 'Gelöst: 0.00 %', 'Feedback: 0.00 %', 'Erledigt: 37.50 %', 'Abgewiesen: 0.00 %']) {
     assert.ok(texte.includes(t), `Beschriftung "${t}" fehlt: ${texte.join(' | ')}`);
   }
-}, { allowPageErrors: FEHLER });
+});
 
 test('F08 F09 F10 F11 F12 - Q19: Projekt-, Status- und Trackername mit Skriptende, Link und Fettschrift bleiben Text in allen Aufgaben-Diagrammen; kein Dialog, kein Link im Diagramm', async (s) => {
   const { page } = s;
@@ -58,8 +57,8 @@ test('F08 F09 F10 F11 F12 - Q19: Projekt-, Status- und Trackername mit Skriptend
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
   assert.equal(await page.locator('.central_charts a[href^="javascript"], .central_charts tspan[onclick], .central_charts [onclick]').count(), 0, 'kein Link im Diagramm');
-  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
-}, { allowPageErrors: FEHLER });
+  assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
+});
 
 test('F09 - Statustorte: Tooltip "Name: n task(s)", Klick wählt die Scheibe (herausgezogen), zweiter Klick hebt sie wieder auf', async (s) => {
   const { page } = s;
@@ -76,7 +75,7 @@ test('F09 - Statustorte: Tooltip "Name: n task(s)", Klick wählt die Scheibe (he
   await eventually(async () => { assert.deepEqual((await zustand())[0], ['Neu', false, false]); });
   // Die Torte öffnet kein Fenster (anders als die Säulen, F10)
   assert.equal(s.popups.length, 0);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F10 - Statussäulen: eine Reihe je Status mit Zahl als Beschriftung, Legende, Tooltip (<br/> ohne Trenner im SVG-Text)', async (s) => {
   const { page } = s;
@@ -95,7 +94,7 @@ test('F10 - Statussäulen: eine Reihe je Status mit Zahl als Beschriftung, Legen
   assert.equal(await s.hoverPoint('containerColumn', 0, 0), 'Neutask(s) 4');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('containerColumn', 4, 0), 'Erledigttask(s) 3');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F10 - Klick auf die Säule "Neu" und "Erledigt" öffnet die Ticketliste des Projekts mit Statusfilter in einem neuen Fenster', async (s) => {
   const { page } = s;
@@ -116,7 +115,7 @@ test('F10 - Klick auf die Säule "Neu" und "Erledigt" öffnet die Ticketliste de
   await erledigt.close();
   // Die Ausgangsseite bleibt unverändert
   assert.match(page.url(), /\/home_monitoring_controlling_project\/index\/mc-ui$/);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F11 - Trackerverteilung: Überschrift "Tasks by Category", Torte Fehler 5 / Feature 3 mit Prozent, Tooltip', async (s) => {
   const { page } = s;
@@ -132,7 +131,7 @@ test('F11 - Trackerverteilung: Überschrift "Tasks by Category", Torte Fehler 5 
   assert.equal(await s.hoverPoint('categoryPie', 0, 0), 'Fehler: 5 task(s)');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('categoryPie', 0, 1), 'Feature: 3 task(s)');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F12 - Gestapelte Säulen je Tracker: "To be delivered" rot 2/3, "Delivered" blau 3/0, Prozentstapel, Legende umgekehrt, Tooltip mit Prozent', async (s) => {
   const { page } = s;
@@ -157,7 +156,7 @@ test('F12 - Gestapelte Säulen je Tracker: "To be delivered" rot 2/3, "Delivered
   assert.equal(await s.hoverPoint('categoryStackedColumn', 1, 0), 'Delivered: 3 (60%)');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('categoryStackedColumn', 0, 1), 'To be delivered: 3 (100%)');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (ohne), Tooltip "of 8" (Q06 löst Q14), Seitenhinweise und Dialog mit M4 und S2', async (s) => {
   const { page } = s;
@@ -177,36 +176,44 @@ test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (o
   const hinweise = (await page.locator('.mini_note').first().innerText()).replace(/\s+/g, ' ').trim();
   assert.equal(hinweise, 'Manageable(s): 6 Tasks with due date. Unmanageable(s): 2 Tasks without due date.');
 
-  // Dialog (Thickbox): Titel, Schließen-Knopf, Ticketlinks mit ID und Betreff
-  const link = page.locator('a.thickbox', { hasText: 'Unmanageable(s): 2' });
-  assert.equal(await link.getAttribute('href'), '#TB_inline?height=400&width=600&inlineId=hiddenModalContentUnmanageable&modal=false');
-  assert.equal(await page.locator('#TB_window').count(), 0);
+  // Dialog (Q03: Redmines showModal statt Thickbox): Titel, Schließen-Knopf, Ticketlinks mit ID und Betreff
+  const link = page.locator('a.mc-modal-link', { hasText: 'Unmanageable(s): 2' });
+  assert.equal(await link.getAttribute('href'), '#hiddenModalContentUnmanageable');
+  const dialog = page.locator('.ui-dialog.modal', { has: page.locator('#hiddenModalContentUnmanageable') });
+  assert.equal(await page.locator('#hiddenModalContentUnmanageable').isVisible(), false, 'Liste vor dem Klick versteckt');
+  assert.equal(await page.locator('.ui-widget-overlay').count(), 0);
   await link.click();
-  await page.locator('#TB_window').waitFor();
-  assert.equal((await page.locator('#TB_ajaxWindowTitle').innerText()).trim(), 'Unmanageable(s): 2');
-  const eintraege = await page.locator('#TB_ajaxContent a').evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute('href')]));
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal((await dialog.locator('.ui-dialog-title').innerText()).trim(), 'Unmanageable(s): 2');
+  const eintraege = await page.locator('#hiddenModalContentUnmanageable a').evaluateAll((as) => as.map((a) => [a.textContent.trim(), a.getAttribute('href')]));
   assert.equal(eintraege.length, 2);
   assert.match(eintraege[0][0], /^\d+ - \[mc-ui\] M4$/);
   assert.match(eintraege[1][0], /^\d+ - \[mc-ui\] S2$/);
   assert.match(eintraege[0][1], /^\/issues\/\d+$/);
   assert.equal(eintraege[0][1], '/issues/' + eintraege[0][0].split(' - ')[0]);
-  assert.equal(await page.locator('#TB_overlay').count(), 1);
-  // Q23: das Ladebild der Thickbox fehlt im Plugin (404)
+  assert.equal(await page.locator('.ui-widget-overlay').count(), 1, 'abgedunkelte Fläche');
+  const breite = (await dialog.boundingBox()).width;
+  assert.ok(breite >= 590 && breite <= 620, `Breite etwa 600 px: ${breite}`);
+  // Schließen über das "x", dann erneut öffnen und mit Escape schließen
+  await dialog.locator('.ui-dialog-titlebar-close').click();
   await eventually(async () => {
-    assert.ok(s.responses.some((r) => /plugin_assets\/redmine_monitoring_controlling\/images\/loadingAnimation\.gif$/.test(r.url) && r.status === 404), 'loadingAnimation.gif 404 (Q23)');
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await page.locator('.ui-widget-overlay').count(), 0);
   });
-  // Schließen über das "x"
-  await page.locator('#TB_closeWindowButton').click();
-  await eventually(async () => {
-    assert.equal(await page.locator('#TB_window').count(), 0);
-    assert.equal(await page.locator('#TB_overlay').count(), 0);
-  });
+  await link.click();
+  await dialog.waitFor({ state: 'visible' });
+  await page.keyboard.press('Escape');
+  await eventually(async () => { assert.equal(await dialog.isVisible(), false); });
   // Ein Klick auf einen Ticketlink im Dialog führt zur Ticketseite
   await link.click();
-  await page.locator('#TB_window').waitFor();
-  await Promise.all([page.waitForURL(/\/issues\/\d+$/), page.locator('#TB_ajaxContent a').first().click()]);
+  await dialog.waitFor({ state: 'visible' });
+  await Promise.all([page.waitForURL(/\/issues\/\d+$/), page.locator('#hiddenModalContentUnmanageable a').first().click()]);
   assert.match(await page.locator('#content').innerText(), /\[mc-ui\] M4/);
-}, { allowPageErrors: FEHLER });
+  // Q23, Q31: keine fehlgeschlagene Anfrage (Ladebild) und keine Konsolenmeldung zu "unload"
+  assert.deepEqual(s.failedRequests, []);
+  assert.ok(!s.responses.some((r) => /loadingAnimation/.test(r.url)), 'kein Ladebild angefragt');
+  assert.deepEqual(s.consoleErrors.filter((m) => /unload|Permissions policy/i.test(m)), []);
+});
 
 test('F13 F14 - Q06: Tooltip-Nenner zählen nur sichtbare Tickets (Rolle ohne private Tickets sieht 3 von 5 im Teilbaum, Hauptprojekt allein hat 2 Tickets)', async (s) => {
   const { page } = s;
@@ -221,7 +228,7 @@ test('F13 F14 - Q06: Tooltip-Nenner zählen nur sichtbare Tickets (Rolle ohne pr
   assert.equal(await s.hoverPoint('delayedissues', 0, 2), 'To be delivered: 2 task(s) of 2 Manageable(s)');
   assert.ok(!(await page.content()).includes('[mc-ui] PR2'), 'privates Ticket nicht im HTML');
   assert.ok(!(await page.content()).includes('[mc-ui] PS3'), 'privates Ticket nicht im HTML');
-}, { user: 'entwickler', allowPageErrors: FEHLER });
+}, { user: 'entwickler' });
 
 test('F13 F14 - Q06: Manager sieht alle fünf Tickets des Teilbaums, Nenner 5 (Hauptprojekt allein hat 2)', async (s) => {
   const { page } = s;
@@ -230,7 +237,7 @@ test('F13 F14 - Q06: Manager sieht alle fünf Tickets des Teilbaums, Nenner 5 (H
   assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 4 task(s) of 5');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('delayedissues', 0, 2), 'To be delivered: 4 task(s) of 4 Manageable(s)');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F14 - Überfällig-Torte: Delivered 1 / Overdue 2 / To be delivered 2, Prozent bezogen auf 5, Tooltip "of 6 Manageable(s)" (Q13, Q14), Dialog sortiert mit Verzug in Rot', async (s) => {
   const { page } = s;
@@ -250,12 +257,15 @@ test('F14 - Überfällig-Torte: Delivered 1 / Overdue 2 / To be delivered 2, Pro
   const hinweise = (await page.locator('.mini_note').nth(1).innerText()).replace(/\s+/g, ' ').trim();
   assert.equal(hinweise, 'Delivered: 1 Overdue: 2 To be delivered: 2');
 
-  const link = page.locator('a.thickbox', { hasText: 'Overdue: 2' });
+  const link = page.locator('a.mc-modal-link', { hasText: 'Overdue: 2' });
   assert.equal(await link.getAttribute('title'), 'Overdue(2)');
+  assert.equal(await link.getAttribute('href'), '#hiddenModalContentOverdue');
+  const dialog = page.locator('.ui-dialog.modal', { has: page.locator('#hiddenModalContentOverdue') });
+  assert.equal(await page.locator('#hiddenModalContentOverdue').isVisible(), false, 'Liste vor dem Klick versteckt');
   await link.click();
-  await page.locator('#TB_window').waitFor();
-  assert.equal((await page.locator('#TB_ajaxWindowTitle').innerText()).trim(), 'Overdue(2)');
-  const zeilen = await page.locator('#TB_ajaxContent > div').evaluateAll((ds) => ds.map((d) => ({
+  await dialog.waitFor({ state: 'visible' });
+  assert.equal((await dialog.locator('.ui-dialog-title').innerText()).trim(), 'Overdue(2)');
+  const zeilen = await page.locator('#hiddenModalContentOverdue > div').evaluateAll((ds) => ds.map((d) => ({
     text: d.textContent.replace(/\s+/g, ' ').trim(), farbe: getComputedStyle(d.querySelector('span')).color, href: d.querySelector('a').getAttribute('href'),
   })));
   assert.equal(zeilen.length, 2);
@@ -265,10 +275,13 @@ test('F14 - Überfällig-Torte: Delivered 1 / Overdue 2 / To be delivered 2, Pro
   assert.equal(zeilen[0].farbe, 'rgb(255, 0, 0)');
   assert.equal(zeilen[1].farbe, 'rgb(255, 0, 0)');
   assert.match(zeilen[0].href, /^\/issues\/\d+$/);
-  // Schließen durch Klick auf die abgedunkelte Fläche
-  await page.locator('#TB_overlay').click({ position: { x: 5, y: 5 } });
-  await eventually(async () => { assert.equal(await page.locator('#TB_window').count(), 0); });
-}, { allowPageErrors: FEHLER });
+  // Schließen über das "x"
+  await dialog.locator('.ui-dialog-titlebar-close').click();
+  await eventually(async () => {
+    assert.equal(await dialog.isVisible(), false);
+    assert.equal(await page.locator('.ui-widget-overlay').count(), 0);
+  });
+});
 
 test('F15 F06 - Projekt ohne Tickets (Leer): nur der Fortschrittsbalken, Hinweis "No issues were found." statt Diagrammen, Menüleiste vorhanden', async (s) => {
   const { page } = s;
@@ -280,8 +293,8 @@ test('F15 F06 - Projekt ohne Tickets (Leer): nur der Fortschrittsbalken, Hinweis
   const ids = (await s.charts()).map((c) => c.id);
   assert.deepEqual(ids, ['progressbar']);
   assert.equal(await page.locator('nav#menu ul li a').count(), 3);
-  assert.equal(pageErrorsOhneTooltip(s).length, 0, `unerwartete Fehler: ${pageErrorsOhneTooltip(s).join(' | ')}`);
-}, { allowPageErrors: FEHLER });
+  assert.equal(s.pageErrors.length, 0, `unerwartete Fehler: ${s.pageErrors.join(' | ')}`);
+});
 
 test('F15 - Q09: Oberprojekt ohne eigene Tickets (Eltern), Ticket nur im Unterprojekt (Kind): Diagramme statt "No issues were found." auf Aufgaben- und Personal-Seite', async (s) => {
   const { page } = s;
@@ -295,7 +308,7 @@ test('F15 - Q09: Oberprojekt ohne eigene Tickets (Eltern), Ticket nur im Unterpr
   assert.equal(await page.locator('#errorExplanation').count(), 0);
   assert.equal(await page.locator('#content .central_charts h2').count(), 1);
   assert.ok(!s.pageErrors.some((e) => HC13_FEHLER.test(e)), 'kein Highcharts-Fehler 13 (Container sind jetzt da)');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F22 F23 - Q11: numerische Projekt-ID in der Adresse liefert 200 mit gleichem Fortschrittsbalken (vorher 500); unbekannte Kennung zeigt Redmines 404-Seite', async (s) => {
   const { page } = s;
@@ -321,10 +334,6 @@ test('F22 F23 - Q11: numerische Projekt-ID in der Adresse liefert 200 mit gleich
       assert.equal(await page.locator('#content p#errorExplanation').count(), 1);
     }
   }
-}, { allowPageErrors: FEHLER });
-
-function pageErrorsOhneTooltip(s) {
-  return s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e));
-}
+});
 
 run();

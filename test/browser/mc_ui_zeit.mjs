@@ -1,10 +1,8 @@
 // Browser-Tests F16-F18 (Seite "Time Management": Soll-/Ist-Stunden über die Zeit, je Version, Fehlertext ohne Fälligkeiten).
-// Ist-Verhalten, auch wo fehlerhaft (Q03). Voraussetzung: Testwelt aus support/seed_world.rb. Fälligkeiten sind relativ zu heute (T):
+// Ist-Verhalten, auch wo fehlerhaft. Voraussetzung: Testwelt aus support/seed_world.rb. Fälligkeiten sind relativ zu heute (T):
 // Soll kumuliert an T-10, T-5, T-2, T+3, T+7 = 2, 6, 9, 15, 16; Ist kumuliert 0, 5, 7.5, 10.5, 10.5 (Zeitbuchungen T-8 .. T).
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER } from './support/harness.mjs';
 import { svgTexts, serverToday, addDays, strftime, chartText, gezeichnet, localeValue, XSS_PROJEKT } from './support/common.mjs';
-
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
 async function zeitSeite(s, ident = 'mc-ui') {
   const res = await s.open('time', ident, { charts: 3 });
@@ -40,7 +38,7 @@ test('F16 - Soll/Ist über die Zeit: Flächendiagramm mit fünf Fälligkeitstage
   }
   // Fortschrittsbalken (F06) in der Leiste, genau drei Diagramme auf der Seite
   assert.deepEqual((await s.charts()).map((x) => x.id).sort(), ['containerSpentHours', 'containerSpentHoursByVersion', 'progressbar']);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F16 - Soll/Ist-Torte als Einsatz im Flächendiagramm: Estimated 16 / Executed 10.5 = 60.38 % / 39.62 %, Tooltips der Punkte und der Torte', async (s) => {
   const { page } = s;
@@ -66,7 +64,7 @@ test('F16 - Soll/Ist-Torte als Einsatz im Flächendiagramm: Estimated 16 / Execu
   assert.equal(await s.hoverPoint('containerSpentHours', 2, 0), 'Estimated: 16.00 hour(s)');
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('containerSpentHours', 2, 1), 'Executed: 10.50 hour(s)');
-}, { allowPageErrors: FEHLER });
+});
 
 test('F17 - Stunden je Version: Spline mit Quadraten (Soll) und Rauten (Ist), Kategorien "Version <br/> Datum", Torte 13 / 6 mit Stunden und Prozent', async (s) => {
   const { page } = s;
@@ -95,7 +93,7 @@ test('F17 - Stunden je Version: Spline mit Quadraten (Soll) und Rauten (Ist), Ka
   assert.equal(zeilen.length, 2);
   assert.deepEqual(zeilen[0], ['[mc-ui] Version A', a]);
   assert.deepEqual(zeilen[1], ['[mc-ui] Version B', b]);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F16 F17 - Q05 Q19: Versionsname und Projektname mit Skriptende, Link und Rückstrich bleiben Text in Achse und Titel; kein Dialog, kein eingeschleustes Element', async (s) => {
   const { page } = s;
@@ -120,8 +118,8 @@ test('F16 F17 - Q05 Q19: Versionsname und Projektname mit Skriptende, Link und R
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
   assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'beide Diagramme sind gezeichnet');
-  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
-}, { allowPageErrors: FEHLER });
+  assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
+});
 
 test('F17 - Tooltip der Versions-Spline:Standard-Tooltip mit beiden Reihen je Version (kein eigener Formatierer)', async (s) => {
   const { page } = s;
@@ -132,7 +130,7 @@ test('F17 - Tooltip der Versions-Spline:Standard-Tooltip mit beiden Reihen je Ve
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('containerSpentHoursByVersion', 1, 1), `[mc-ui] Version B  ${b}Estimated: 3Executed: 1.5`);
   assert.equal(await s.evalChart('containerSpentHoursByVersion', (ch) => !!ch.options.tooltip.formatter), false);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F16 F17 F18 - Q07: ohne das Recht view_time_entries zeigt die Zeit-Seite nur den Hinweis (keine Summen, keine Diagramme), mit dem Recht wieder die Diagramme', async (s) => {
   const { page } = s;
@@ -152,7 +150,7 @@ test('F16 F17 F18 - Q07: ohne das Recht view_time_entries zeigt die Zeit-Seite n
   assert.equal(await page.locator('#errorExplanation').count(), 0);
   assert.deepEqual((await s.chart('containerSpentHours')).series.slice(0, 2).map((r) => r.points.map((p) => p.y)),
     [[2, 6, 9, 15, 16], [0, 5, 7.5, 10.5, 10.5]]);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F18 F16 - Projekte ohne Tickets (Leer) und ohne Fälligkeit (Undatiert): Hinweis "No issues with due date registered were found.", nur der Fortschrittsbalken', async (s) => {
   const { page } = s;
@@ -165,6 +163,6 @@ test('F18 F16 - Projekte ohne Tickets (Leer) und ohne Fälligkeit (Undatiert): H
     assert.deepEqual((await s.charts()).map((x) => x.id), ['progressbar']);
     assert.deepEqual((await s.charts())[0].series.map((r) => r.points[0].y), werte);
   }
-}, { allowPageErrors: FEHLER });
+});
 
 run();

@@ -1,8 +1,7 @@
 // Browser-Tests F06 (Fortschrittsbalken in der Menüleiste aller drei Plugin-Seiten).
 // Ist-Verhalten, auch wo fehlerhaft (Q26, F21). Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER, eventually } from './support/harness.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const SEITEN = ['tasks', 'time', 'hr'];
 
 /** Zustand des Fortschrittsbalkens: gezeichnete Rechtecke, Beschriftungen, Größe und Reihendaten. */
@@ -49,7 +48,7 @@ test('F06 - Fortschrittsbalken in Hauptprojekt: 250x25, grau "To be delivered" 5
   }
   assert.deepEqual(ergebnisse[0].texte, ergebnisse[1].texte);
   assert.deepEqual(ergebnisse[0].texte, ergebnisse[2].texte);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F06 - Fortschrittsbalken: Tooltips der beiden Abschnitte, Klick öffnet nichts (kein Link)', async (s) => {
   const { page } = s;
@@ -89,7 +88,7 @@ test('F06 - Fortschrittsbalken: Tooltips der beiden Abschnitte, Klick öffnet ni
   await page.waitForTimeout(1500);
   assert.equal(s.popups.length, vorher, 'Klick auf den Fortschrittsbalken öffnet kein Fenster');
   assert.equal(page.url(), adresse);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F06 - Fortschrittsbalken anderer Projekte: Unterprojekt 1 offen / 1 erledigt = 50.00 % / 50.00 %, Projekt Undatiert 1/0 = 100.00 % / 0.00 %, Hauptprojekt zählt Unterprojekt mit', async (s) => {
   const { page } = s;
@@ -110,7 +109,7 @@ test('F06 - Fortschrittsbalken anderer Projekte: Unterprojekt 1 offen / 1 erledi
   // Hauptprojekt zählt die Tickets des Unterprojekts mit (5/3), das Unterprojekt allein nur seine (1/1)
   await s.open('tasks', 'mc-ui');
   assert.deepEqual((await balken(page)).reihen.map((r) => r.y), [5, 3]);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F06 F15 - Projekt ohne Tickets (Leer): Balken mit 0/0 und zwei Beschriftungen "0.00 %" auf Aufgaben- und Zeit-Seite, Personal-Seite ohne Balken (F21)', async (s) => {
   const { page } = s;
@@ -127,7 +126,7 @@ test('F06 F15 - Projekt ohne Tickets (Leer): Balken mit 0/0 und zwei Beschriftun
   assert.equal(await page.locator('#progressbar svg').count(), 0, 'Personal-Seite ohne Tickets: kein Fortschrittsbalken');
   assert.equal(await page.locator('#progressbar').count(), 1, 'der Platzhalter ist da');
   assert.ok(s.pageErrors.some((e) => HC13_FEHLER.test(e)), 'Highcharts-Fehler 13 erwartet');
-}, { allowPageErrors: FEHLER });
+}, { allowPageErrors: [HC13_FEHLER] });
 
 test('F06 - Fortschrittsbalken: Kategorie "Progress" fest im Quelltext (Q26), Reihennamen kommen aus der Sprachdatei', async (s) => {
   const { page } = s;
@@ -136,6 +135,6 @@ test('F06 - Fortschrittsbalken: Kategorie "Progress" fest im Quelltext (Q26), Re
   // Q26: die Kategorie "Progress" ist nicht übersetzt (unabhängig von der Sprache); die Reihennamen stammen aus der Sprachdatei
   assert.deepEqual(b.kategorien, ['Progress']);
   assert.deepEqual(b.reihen.map((r) => r.name), ['To be delivered', 'Delivered']);
-}, { allowPageErrors: FEHLER });
+});
 
 run();

@@ -4,11 +4,11 @@ require File.expand_path('../test_helper', __dir__)
 
 # F05 bis F15: Menüleiste, Fortschrittsbalken, Kopfdateien und die Aufgaben-Seite.
 # Die Diagramme selbst zeichnet Highcharts im Browser; hier werden die ausgegebenen Daten geprüft.
-# Browser-Anteil: Darstellung, Hover/Unterstrich (F05), Klicks auf Säulen, Thickbox-Dialog (F13, F14).
+# Browser-Anteil: Darstellung, Hover/Unterstrich (F05), Klicks auf Säulen, Redmine-Dialog (F13, F14).
 class McTasksPageTest < McIntegrationTest
   ASSETS = {
-    'stylesheets' => %w[thickbox.css monitoringcontrolling.css],
-    'javascripts' => %w[jquery.min.js rails.js highcharts.js highstock.js exporting.js thickbox.js]
+    'stylesheets' => %w[monitoringcontrolling.css],
+    'javascripts' => %w[highcharts.js highstock.js exporting.js]
   }.freeze
 
   def get_tasks(project = @main, user: mc_actor(:all))
@@ -137,15 +137,20 @@ class McTasksPageTest < McIntegrationTest
     end
   end
 
-  def test_F07_eigenes_jquery_kommt_nach_redmines_jquery
-    # Ist-Verhalten (Q03): das Plugin lädt jQuery 1.7.1 nach Redmines eigenem jQuery
+  def test_F07_plugin_laedt_kein_eigenes_jquery_und_keine_thickbox
+    # Q03/Q16/Q23: jQuery 1.7.1, jquery-ujs und Thickbox (Skript, Stylesheet, Ladebild) sind entfallen; die Seite nutzt Redmines jQuery
     get_tasks
-    own = response.body.index(asset_pattern('jquery.min.js'))
-    core = response.body.index(%r{/assets/jquery-3\.\d+\.\d+-ui-[0-9.]+-[a-f0-9]+\.js})
-    assert own, 'Plugin-jQuery fehlt'
-    assert core, 'Redmine-jQuery fehlt'
-    assert_operator core, :<, own
-    assert_includes File.read(File.expand_path('../../assets/javascripts/jquery.min.js', __dir__)), 'jQuery v1.7.1'
+    head = response.body[/<head>.*<\/head>/m]
+    assert_match %r{/assets/jquery-3\.\d+\.\d+-ui-[0-9.]+-[a-f0-9]+\.js}, head, 'Redmine-jQuery fehlt'
+    own = head.scan(%r{plugin_assets/redmine_monitoring_controlling/[^"]+})
+    %w[jquery.min rails thickbox loadingAnimation].each do |name|
+      assert own.none? { |u| u.include?(name) }, "#{name} wird noch geladen: #{own.inspect}"
+    end
+    %w[javascripts/jquery.min.js javascripts/rails.js javascripts/thickbox.js stylesheets/thickbox.css images/loadingAnimation.gif].each do |file|
+      assert_not File.exist?(File.expand_path("../../assets/#{file}", __dir__)), "#{file} sollte entfallen sein"
+    end
+    assert_not_includes response.body, 'thickbox'
+    assert_not_includes response.body, 'TB_inline'
   end
 
   def test_F07_pluginname_der_assets_ist_fest_eingetragen
@@ -158,7 +163,7 @@ class McTasksPageTest < McIntegrationTest
     hrefs = css_select('link[href*="plugin_assets"], script[src*="plugin_assets"]').map { |n| n['href'] || n['src'] }
     # (Plugins der Testumgebung, z. B. redmine_contacts, binden eigene Dateien ein; hier zählen nur die des Plugins)
     own = hrefs.select { |h| h.start_with?('/assets/plugin_assets/redmine_monitoring_controlling/') }
-    assert_equal 8, own.size, hrefs.inspect
+    assert_equal 4, own.size, hrefs.inspect
     assert_empty hrefs.grep(%r{plugin_assets/(srv|usr|plugins|home|var)\b}), 'falscher Ordnername aus dem Dateipfad'
   end
 
@@ -303,7 +308,7 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'div.mini_note b', text: 'Manageable(s): 6'
     assert_select 'div.mini_note div', text: 'Tasks with due date.'
     assert_select 'div.mini_note div', text: 'Tasks without due date.'
-    assert_select 'a.thickbox[title=?]', 'Unmanageable(s): 3', text: 'Unmanageable(s): 3'
+    assert_select 'a.mc-modal-link[title=?]', 'Unmanageable(s): 3', text: 'Unmanageable(s): 3'
   end
 
   def test_F13_tooltip_nenner_ist_die_zahl_der_sichtbaren_tickets_des_baums
@@ -321,7 +326,11 @@ class McTasksPageTest < McIntegrationTest
     expected.each do |issue|
       assert_select 'div#hiddenModalContentUnmanageable a[href=?]', "/issues/#{issue.id}", text: "#{issue.id} - #{issue.subject}"
     end
-    assert_select 'a.thickbox[href=?]', '#TB_inline?height=400&width=600&inlineId=hiddenModalContentUnmanageable&modal=false'
+    # F13 (Q03): Dialog von Redmine (showModal) statt Thickbox; der Inhalt steckt in einem versteckten Element mit der Ziel-ID
+    assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentUnmanageable' do |links|
+      assert_includes links.first['onclick'], "showModal('hiddenModalContentUnmanageable', '600px', this.title)"
+    end
+    assert_select 'div#hiddenModalContentUnmanageable[style=?]', 'display: none;'
   end
 
   def test_F13_liste_enthaelt_kein_ticket_aus_archiviertem_projekt
@@ -346,7 +355,10 @@ class McTasksPageTest < McIntegrationTest
     get_tasks
     assert_select 'div.mini_note b', text: 'Delivered: 1'
     assert_select 'div.mini_note b', text: 'To be delivered: 2'
-    assert_select 'a.thickbox[title=?]', 'Overdue(2)', text: 'Overdue: 2'
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(2)', text: 'Overdue: 2'
+    assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentOverdue' do |links|
+      assert_includes links.first['onclick'], "showModal('hiddenModalContentOverdue', '600px', this.title)"
+    end
   end
 
   def test_F14_liste_ueberfaelliger_nach_faelligkeit_mit_tagen
@@ -364,7 +376,7 @@ class McTasksPageTest < McIntegrationTest
     get_tasks(@main, user: mc_actor(:tasks))
     assert_select 'div#hiddenModalContentOverdue a', text: "#{@h1.id} - [mc] H1", count: 0
     assert_not_includes response.body, '[mc] H1'
-    assert_select 'a.thickbox[title=?]', 'Overdue(2)'
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(2)'
     get "/issues/#{@h1.id}"
     assert_response :forbidden
   end
@@ -373,7 +385,7 @@ class McTasksPageTest < McIntegrationTest
     # Q02: der Administrator hat in mc-hidden Zugriff (archiviert/geschlossen/ohne Modul bleiben draussen)
     get_tasks(@main, user: @mc_admin)
     assert_select 'div#hiddenModalContentOverdue a', text: "#{@h1.id} - [mc] H1"
-    assert_select 'a.thickbox[title=?]', 'Overdue(3)'
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(3)'
     assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 10 task(s), 3 overdue(s)'
     assert_not_includes response.body, '[mc] AR1'
     assert_not_includes response.body, '[mc] CL1'

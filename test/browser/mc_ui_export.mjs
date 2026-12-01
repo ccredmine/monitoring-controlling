@@ -2,10 +2,9 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q21: der Export schickt das Diagramm per HTTP-POST an http://export.highcharts.com/;
 // Q26: Menütexte immer englisch). Das Testgerüst lässt fremde Hosts nicht durch: die Anfrage wird abgefangen (abgebrochen) und
 // hier nur aufgezeichnet. Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, HC13_FEHLER } from './support/harness.mjs';
 import { localeValue } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const ZIEL = /^http:\/\/export\.highcharts\.com\/$/;
 const MENUE = ['Download PNG image', 'Download JPEG image', 'Download PDF document', 'Download SVG vector image'];
 const GROSSE_DIAGRAMME = {
@@ -51,7 +50,7 @@ test('F28 - Export- und Druckknopf an allen großen Diagrammen der drei Seiten (
     const balken = await page.evaluate(() => document.querySelector('#progressbar').querySelectorAll('#exportButton, #printButton').length);
     assert.equal(balken, 0, `Fortschrittsbalken ohne Knöpfe (${name})`);
   }
-}, { allowPageErrors: FEHLER });
+});
 
 test('F28 - Exportmenü: Klick auf den Exportknopf zeigt vier Einträge (PNG, JPEG, PDF, SVG; kein "Print chart"), Klick daneben schließt es', async (s) => {
   const { page } = s;
@@ -83,7 +82,7 @@ test('F28 - Exportmenü: Klick auf den Exportknopf zeigt vier Einträge (PNG, JP
     const offene = await page.evaluate(() => [...document.querySelectorAll('.highcharts-export-menu')].filter((m) => m.style.display === 'block').map((m) => m.closest('#managementissues') !== null));
     assert.deepEqual(offene, [true]);
   });
-}, { allowPageErrors: FEHLER });
+});
 
 for (const [name, typ, ausgabe] of [['PNG', 'image/png', 'Download PNG image'], ['JPEG', 'image/jpeg', 'Download JPEG image'], ['PDF', 'application/pdf', 'Download PDF document'], ['SVG', 'image/svg+xml', 'Download SVG vector image']]) {
   test(`F28 - ${name}-Export (Q21): Klick auf "${ausgabe}" sendet das Diagramm als POST (multipart) an http://export.highcharts.com/ (hier abgefangen)`, async (s) => {
@@ -108,7 +107,7 @@ for (const [name, typ, ausgabe] of [['PNG', 'image/png', 'Download PNG image'], 
     assert.ok(a.felder.svg.includes('[mc-ui] Hauptprojekt'), 'Projektname im SVG');
     assert.ok(a.felder.svg.includes('>Fehler<') && a.felder.svg.includes('>: 62.50 %<'), 'Beschriftung im SVG');
     assert.deepEqual(s.blocked.filter((u) => ZIEL.test(u)).length >= 1, true, 'vom Testgerüst blockiert');
-  }, { allowPageErrors: FEHLER });
+  });
 }
 
 test('F28 - Export auch auf der Zeit- und Personal-Seite (PNG): Anfrage mit dem jeweiligen Diagramm an export.highcharts.com (Q21)', async (s) => {
@@ -128,7 +127,7 @@ test('F28 - Export auch auf der Zeit- und Personal-Seite (PNG): Anfrage mit dem 
     // Das Formular ersetzt die Seite (Q21); erst den Seitenwechsel abwarten, sonst unterbricht er das nächste Öffnen
     await page.waitForURL(/^chrome-error:/, { timeout: 15000 }).catch(() => {});
   }
-}, { allowPageErrors: FEHLER });
+});
 
 test('F28 - Druckknopf: ruft window.print() genau einmal auf (hier ersetzt), das Diagramm bleibt danach erhalten; Menü des Exportknopfs bleibt zu', async (s) => {
   const { page } = s;
@@ -144,7 +143,7 @@ test('F28 - Druckknopf: ruft window.print() genau einmal auf (hier ersetzt), das
   const sichtbar = await page.evaluate(() => ['#categoryPie svg', 'nav#menu', '#containerColumn svg'].map((q) => { const e = document.querySelector(q); return !!e && e.getBoundingClientRect().width > 0 && getComputedStyle(e).visibility === 'visible'; }));
   assert.deepEqual(sichtbar, [true, true, true]);
   assert.equal(await page.evaluate(() => window.__mcCharts.length), 7);
-}, { allowPageErrors: FEHLER });
+});
 
 test('F28 F27 - Export- und Drucktexte bleiben in jeder Sprache englisch (Q26): Redmine-Sprache de, Menü weiter "Download PNG image"', async (s) => {
   const { page } = s;
@@ -157,6 +156,6 @@ test('F28 F27 - Export- und Drucktexte bleiben in jeder Sprache englisch (Q26): 
   assert.deepEqual((await menues(page))[0].punkte, MENUE);
   const titel = await page.evaluate(() => [...document.querySelectorAll('#categoryPie #exportButton title, #categoryPie #printButton title')].map((t) => t.textContent));
   assert.deepEqual(titel, ['Export to raster or vector image', 'Print the chart']);
-}, { allowPageErrors: FEHLER });
+});
 
 run();
