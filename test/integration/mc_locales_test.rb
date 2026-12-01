@@ -4,7 +4,7 @@ require File.expand_path('../test_helper', __dir__)
 
 # F27: Sprachen (8 Dateien mit je 42 Schlüsseln) und F28: Export-Schaltflächen (nur Ruby-Anteil).
 # Browser-Anteil F27: Sprachwechsel in /my/account, Texte in Menü, Überschriften, Achsen, Tooltips.
-# Browser-Anteil F28: Exportmenü der Diagramme öffnen; Export an export.highcharts.com ist nicht auslösbar.
+# Browser-Anteil F28: Druckknopf der Diagramme; der Bild-Export (Q21) ist entfernt, nichts geht an export.highcharts.com.
 class McLocalesTest < McIntegrationTest
   LOCALES = %w[de en fr pl pt-BR ru tr zh].freeze
   LOCALE_DIR = File.expand_path('../../config/locales', __dir__)
@@ -166,12 +166,17 @@ class McLocalesTest < McIntegrationTest
     assert_match(/exporting:\s*\{\s*enabled: false/, response.body)
   end
 
-  def test_F28_exportskript_sendet_an_externen_server
+  def test_F28_exportskript_hat_keinen_bildexport_mehr
+    # K7/Q21 (beabsichtigte Abweichung F28): kein Pfad mehr zum Fremdserver, nur der lokale Druckknopf bleibt
+    Dir[File.expand_path('../../assets/**/*', __dir__)].select { |f| File.file?(f) }.each do |datei|
+      assert_not_includes File.binread(datei), 'export.highcharts.com', datei
+    end
     js = File.read(File.expand_path('../../assets/javascripts/exporting.js', __dir__))
-    # Ist-Verhalten (Q21): Voreinstellung des Exports ist ein fremder Server über http
-    assert_includes js, 'http://export.highcharts.com/'
-    ['printButton', 'print:function', 'Download PNG image', 'Download JPEG image', 'Download PDF document',
-     'Download SVG vector image'].each do |label|
+    ['exportChart', 'getSVG', 'exportButton', 'exportIcon', 'multipart/form-data', 'Download PNG image', 'Download JPEG image',
+     'Download PDF document', 'Download SVG vector image'].each do |rest|
+      assert_not_includes js, rest
+    end
+    ['printButton', 'print:function', 'Print the chart'].each do |label|
       assert_includes js, label
     end
   end
