@@ -2,7 +2,7 @@
 
 Redmine-Plugin für Projektleiter: Das Projektmodul „Monitoring & Controlling by Project" zeigt den Stand eines Projekts samt Unterprojekten auf drei Seiten als Diagramme (Tickets, Stunden, Personal).
 
-Plugin-ID: `redmine_monitoring_controlling` · Version: `0.2.0` (siehe `lib/redmine_monitoring_controlling.rb`, `VERSION`) · Änderungen: `update-change.md`
+Plugin-ID: `redmine_monitoring_controlling` · Version: `0.2.1` (siehe `lib/redmine_monitoring_controlling.rb`, `VERSION`) · Änderungen: `update-change.md`
 
 ![Seite Tasks Management (Aufnahme aus der ursprünglichen Version des Plugins)](screenshotEn.png)
 
@@ -28,11 +28,11 @@ Das Plugin legt keine Tabellen an und schreibt keine Daten. Zum Entfernen genüg
 ## Funktionen
 
 - Drei Seiten im Projektmenü unter „Monitoring & Controlling": Tasks Management, Time Management und Human Resource Management. Eine Menüleiste oberhalb der Diagramme wechselt zwischen ihnen.
-- Fortschrittsbalken auf allen drei Seiten: offene gegen gelieferte (geschlossene) Tickets des Projekts samt Unterprojekten.
+- Fortschrittsbalken auf allen drei Seiten (überall gleich): offene gegen gelieferte (geschlossene) Tickets des Projekts samt Unterprojekten.
 - Tasks Management: Tickets nach Status (Kreis und Säulen), nach Tracker (Kreis und gestapelte Säulen), verwaltbare und nicht verwaltbare Tickets sowie überfällige, gelieferte und noch zu liefernde Tickets. Die Listen „Unmanageable" und „Overdue" öffnen in einem Redmine-Fenster; ein Klick auf eine Statussäule öffnet die gefilterte Ticketliste.
 - Time Management: geplante gegen gebuchte Stunden über die Zeit und je Zielversion.
 - Human Resource Management: Tickets je Bearbeiter als Säulen und als gestapelter Balken je Status.
-- Unterprojekte gehen mit in die Zahlen ein, aber nur, wenn der Benutzer dort das Recht hat und das Modul aktiv ist. Es zählen nur Tickets, Personen und Zeitbuchungen, die der Benutzer in Redmine sehen darf.
+- Unterprojekte gehen mit in die Zahlen ein, wenn der Benutzer dort das Recht der Seite hat; ob das Modul im Unterprojekt aktiv ist, spielt keine Rolle (maßgeblich ist das Modul im aufgerufenen Projekt). Archivierte und geschlossene Unterprojekte zählen mit. Es zählen nur Tickets, Personen und Zeitbuchungen, die der Benutzer in Redmine sehen darf; Administrator und Benutzer mit allen Rechten sehen die Summen des ganzen Baums.
 - Oberfläche in Deutsch, Englisch, Französisch, Polnisch, brasilianischem Portugiesisch, Russisch, Türkisch und Chinesisch.
 - Die großen Diagramme haben einen Druckknopf. Einen Bild-Export (PNG, JPEG, PDF, SVG) gibt es nicht; das Plugin sendet nichts an einen Fremdserver.
 

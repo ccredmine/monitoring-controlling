@@ -1,6 +1,6 @@
 ---
 title: "Monitoring & Controlling – Sicherheit, Sichtbarkeit und Anpassung an Redmine 6.1"
-version: "0.2.0"
+version: "0.2.1"
 ---
 
 # Monitoring & Controlling
@@ -14,7 +14,8 @@ Die drei Seiten des Projektmoduls (Tasks Management, Time Management, Human Reso
 ## Geändert
 
 - Sichtbarkeit der Tickets: Alle Zahlen, Diagramme, der Fortschrittsbalken und die beiden Ticketlisten („Unmanageable" und „Overdue") zählen nur Tickets, die der Benutzer nach den Regeln seiner Rolle sehen darf. Private Tickets und Tickets, die die Rolle ausblendet (zum Beispiel „nur eigene"), erscheinen nicht mehr. Sieht ein Benutzer keines der Tickets, erscheint der Hinweis „keine Tickets".
-- Sichtbarkeit der Unterprojekte: Ein Unterprojekt (auch auf tieferen Ebenen, jedes für sich geprüft) geht nur ein, wenn der Benutzer dort das Recht der jeweiligen Seite hat und das Modul „Monitoring & Controlling by Project" aktiv ist. Archivierte Unterprojekte zählen nicht mit. Geschlossene Unterprojekte zählen mit.
+- Sichtbarkeit der Unterprojekte: Alle Unterprojekte des Projektbaums (auch auf tieferen Ebenen) gehen in die Zahlen ein, wenn der Benutzer dort das Recht der jeweiligen Seite hat und die Tickets sehen darf. Ob das Modul „Monitoring & Controlling by Project" im Unterprojekt aktiv ist, spielt keine Rolle; maßgeblich ist das Modul im aufgerufenen Projekt. Archivierte und geschlossene Unterprojekte zählen mit (für Benutzer, die dort vor der Archivierung Rechte hatten). Der Administrator und Benutzer mit allen Rechten in allen Unterprojekten sehen damit auf allen drei Seiten dieselben Zahlen wie vor der Version 0.2.0. Weniger sieht, wer im Unterprojekt kein Mitglied ist oder das Recht nicht hat (gewollt). Unterprojekte ohne Ticket- oder Zeiterfassungsmodul und Projekte, die zum Löschen vorgemerkt sind, zählen nicht (Redmines eigene Regeln).
+- Fortschrittsbalken: Er zeigt auf allen drei Seiten dieselben Zahlen, nämlich die Tickets aller Projekte, in denen der Benutzer mindestens eines der drei Seitenrechte hat.
 - Stunden: Soll- und Ist-Stunden stammen nur aus Projekten, in denen der Benutzer Zeitbuchungen sehen darf, und es zählen nur Buchungen, die er sehen darf (bei der Rolle „nur eigene Zeitbuchungen" also nur seine eigenen).
 - Personen: Die Human-Resource-Seite zeigt nur Bearbeiter, die der Benutzer nach Redmines Benutzersichtbarkeit sehen darf. Tickets nicht sichtbarer Bearbeiter erscheinen weder in den Säulen und Balken noch unter „unassigned". Bearbeiter ohne sichtbares Ticket werden nicht aufgeführt. Gesperrte Konten sieht nur der Administrator.
 - Prozentangaben: Die Prozentwerte der Statustorte beziehen sich auf alle gezählten Tickets des Projekts samt Unterprojekten. Ein Oberprojekt ohne eigene Tickets zeigt die Diagramme, sobald berechtigte Unterprojekte sichtbare Tickets haben; der Hinweis „keine Tickets" erscheint nur, wenn wirklich keines zu sehen ist.
