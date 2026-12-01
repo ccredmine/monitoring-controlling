@@ -17,15 +17,15 @@ class HomeMonitoringControllingProjectController < ApplicationController
 
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
     # get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
-    projectIds = tool.return_id_list(@project.id, :view_home_monitoring_controlling)
+    project_ids = tool.return_id_list(@project.id, :view_home_monitoring_controlling)
 
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
-    issues = Issue.visible(User.current).where(project_id: projectIds)
+    issues = Issue.visible(User.current).where(project_id: project_ids)
     closed_status = IssueStatus.where(is_closed: true).select(:id)
     open_status = IssueStatus.where(is_closed: false).select(:id)
     today = Date.today
 
-    @projects_subprojects = Project.where(id: projectIds).order(:id).to_a
+    @projects_subprojects = Project.where(id: project_ids).order(:id).to_a
     @all_project_issues = issues.order(:id).to_a
 
     # total issues from the project and subprojects
