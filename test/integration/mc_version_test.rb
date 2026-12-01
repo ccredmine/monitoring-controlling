@@ -17,4 +17,12 @@ class McVersionTest < McUnitTest
     assert Redmine::Plugin.registered_plugins.key?(:redmine_monitoring_controlling)
     assert_equal RedmineMonitoringControlling::VERSION, Redmine::Plugin.find(:redmine_monitoring_controlling).version
   end
+
+  def test_update_change_traegt_dieselbe_version_im_kopf
+    text = File.read(File.join(PLUGIN_DIR, 'update-change.md'))
+    head = text[/\A---\n(.*?)\n---\n/m, 1]
+    assert_not_nil head, 'update-change.md braucht einen Kopf zwischen zwei ---'
+    assert_match(/^title: ".+"$/, head)
+    assert_equal RedmineMonitoringControlling::VERSION, head[/^version: "([^"]+)"$/, 1]
+  end
 end
