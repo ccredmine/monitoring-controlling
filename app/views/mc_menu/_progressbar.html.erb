@@ -1,5 +1,6 @@
 <% tools = McTools.new
-   permission = McTools.page_permission(params[:controller]) %>
+   # N1: der Balken steht auf allen drei Seiten und zaehlt auf jeder dieselben Tickets; deshalb gilt jedes der drei Seitenrechte
+   permission = McTools.menu_permissions %>
 <script type="text/javascript">
 var chart;
 $(document).ready(function() {

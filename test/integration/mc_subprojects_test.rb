@@ -117,6 +117,22 @@ class McSubprojectsTest < McIntegrationTest
     assert_includes response.body, '[mc] Version B'
   end
 
+  def test_F26_N1_fortschrittsbalken_ist_auf_allen_drei_seiten_gleich
+    # N1: der Balken steht auf jeder Seite und gilt für den ganzen Baum; er zählt alle Projekte, in denen der Benutzer
+    # irgendein Seitenrecht hat (im Altstand auf allen Seiten gleich). Vorher richtete er sich nach dem Recht der Seite.
+    actor = mc_actor(:all)
+    Member.where(user_id: actor.id, project_id: @sub.id).destroy_all
+    zeit = Role.generate!(name: '[mc] nur Zeit', permissions: [PERM_TIME, :view_issues, :view_time_entries], issues_visibility: 'all')
+    User.add_to_project(actor, @sub, zeit)
+    bars = %i[tasks time hr].map do |page|
+      mc_get(page, user: actor)
+      assert_response :success, page.to_s
+      [mc_series('To be delivered').last, mc_series('Delivered').last]
+    end
+    assert_equal [bars.first] * 3, bars
+    assert_equal [[9.0], [3.0]], bars.first # alle 12 sichtbaren Tickets, auch die aus mc-sub (nur Zeit-Recht)
+  end
+
   def test_F26_unterprojekt_mit_aktiviertem_modul_zaehlt_wie_ohne
     # C2: das Modul im Unterprojekt ist ohne Bedeutung, die Zahlen bleiben gleich
     @nomod.enable_module!(:monitoring_controlling_project)
