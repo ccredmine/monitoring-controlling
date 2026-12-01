@@ -1,10 +1,10 @@
 // Browser-Tests F19-F21 (Seite "Human Resource Management": Tickets je Bearbeiter, gestapelter Balken, Projekt ohne Tickets).
-// Ist-Verhalten, auch wo fehlerhaft (Q03, Q04, Q28, F21). Voraussetzung: Testwelt aus support/seed_world.rb
+// Ist-Verhalten, auch wo fehlerhaft (Q03, Q28, F21); F20 nach Behebung von Q04. Voraussetzung: Testwelt aus support/seed_world.rb
 // (Bearbeiter: nicht zugewiesen 2 = M4 + S2, Anna 3 = M1 M2 M6, Berta 3 = M3 M5 S1).
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER } from './support/harness.mjs';
-import { svgTexts } from './support/common.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { svgTexts, STATUS } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
 async function personalSeite(s, ident = 'mc-ui') {
   await s.open('hr', ident, { charts: 2 });
@@ -68,21 +68,60 @@ test('F19 - Klick auf eine Säule öffnet die Ticketliste des Bearbeiters in ein
   await popup.close();
 }, { allowPageErrors: FEHLER });
 
-test('F20 - Gestapelter Balken je Bearbeiter und Status bleibt leer (Q04): "Unexpected token \'&\'" im zweiten Skript, #containerStackedBar ohne Inhalt, übrige Diagramme laufen weiter', async (s) => {
+test('F20 - Gestapelter Balken je Bearbeiter und Status (Q04 behoben): sechs Reihen mit den richtigen Zahlen je Bearbeiter, Tooltip "<Status>: <n>", Klick öffnet die gefilterte Ticketliste, kein Skriptfehler', async (s) => {
   const { page } = s;
   await personalSeite(s);
-  await page.waitForTimeout(1500);
-  // Ist (Q04): Reihendaten sind als HTML-maskiertes Ruby-Array im Skript ("&quot;{y: ..."), das Skript bricht mit einem Syntaxfehler ab
-  assert.ok(s.pageErrors.some((e) => STAPEL_FEHLER.test(e)), `Syntaxfehler fehlt: ${s.pageErrors.join(' | ')}`);
-  assert.equal(await page.locator('#containerStackedBar').count(), 1, 'der Container ist da');
-  assert.equal(await page.locator('#containerStackedBar *').count(), 0, 'Container bleibt leer');
-  assert.equal(await page.locator('#containerStackedBar svg').count(), 0);
-  const quelle = await page.evaluate(() => [...document.querySelectorAll('script:not([src])')].map((x) => x.textContent).find((t) => t.includes("renderTo: 'containerStackedBar'")));
-  assert.ok(quelle, 'Skript des gestapelten Balkens vorhanden');
-  assert.match(quelle, /data: \[\s*\[&quot;\{y: \d+, user_id: \d+, issue_status_id: \d+\},&quot;/);
-  // Die Säulen und der Fortschrittsbalken (eigene Skripte) sind davon nicht betroffen
-  assert.deepEqual((await s.charts()).map((c) => c.id).sort(), ['containerColumnBar', 'progressbar']);
-  assert.equal(await page.locator('.central_charts .highcharts-container').count(), 1, 'im Diagrammbereich nur das Säulendiagramm');
+  const c = await s.chart('containerStackedBar');
+  assert.equal(c.type, 'bar');
+  assert.equal(c.title, 'Assignee and issues by situation');
+  assert.deepEqual(c.categories, ['unassigned', 'Anna', 'Berta']);
+  // Segmente: Neu = Anna 3 (M1 M2 M6) + Berta 1 (S1); In Bearbeitung = nicht zugewiesen 1 (M4); Erledigt = nicht zugewiesen 1 (S2) + Berta 2 (M3 M5)
+  const erwartet = {
+    [STATUS.neu]: [0, 3, 1], [STATUS.arbeit]: [1, 0, 0], [STATUS.geloest]: [0, 0, 0],
+    [STATUS.feedback]: [0, 0, 0], [STATUS.erledigt]: [1, 0, 2], [STATUS.abgewiesen]: [0, 0, 0],
+  };
+  assert.equal(c.series.length, 6, 'eine Reihe je Status');
+  assert.deepEqual(c.series.map((x) => x.name).sort(), Object.keys(erwartet).sort());
+  const spalten = (await s.chart('containerColumnBar')).series[0].points.map((p) => p.config.user_id);
+  for (const [name, werte] of Object.entries(erwartet)) {
+    const reihe = c.series.find((x) => x.name === name);
+    assert.deepEqual(reihe.points.map((p) => p.y), werte, `Reihe ${name}`);
+    assert.deepEqual(reihe.points.map((p) => p.config.user_id), spalten, `Bearbeiter-IDs der Reihe ${name}`);
+    assert.equal(new Set(reihe.points.map((p) => p.config.issue_status_id)).size, 1, `eine Status-ID in Reihe ${name}`);
+  }
+  const statusId = (name) => c.series.find((x) => x.name === name).points[0].config.issue_status_id;
+  assert.equal(new Set(Object.keys(erwartet).map(statusId)).size, 6, 'sechs verschiedene Status-IDs');
+  // Gezeichnet: ein SVG im Container, die übrigen Diagramme sind weiter da
+  assert.equal(await page.locator('#containerStackedBar svg').count(), 1);
+  assert.equal(await page.locator('.central_charts .highcharts-container').count(), 2, 'Säulen und gestapelter Balken');
+  assert.deepEqual((await s.charts()).map((x) => x.id).sort(), ['containerColumnBar', 'containerStackedBar', 'progressbar']);
+  const texte = await svgTexts(page, '#containerStackedBar');
+  for (const t of ['Assignee and issues by situation', 'unassigned', 'Anna', 'Berta', 'Count of Issues', STATUS.neu, STATUS.erledigt]) assert.ok(texte.includes(t), `Text "${t}" fehlt: ${texte.join(' | ')}`);
+  // Tooltip "<Status>: <n>"
+  const index = (name) => c.series.findIndex((x) => x.name === name);
+  assert.equal(await s.hoverPoint('containerStackedBar', index(STATUS.neu), 1), `${STATUS.neu}: 3`);
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('containerStackedBar', index(STATUS.erledigt), 2), `${STATUS.erledigt}: 2`);
+  await page.mouse.move(2, 2);
+  // Klick auf ein Segment öffnet die Ticketliste mit Status- und Bearbeiter-Filter
+  const klick = async (status, bearbeiter) => {
+    const p = await s.pointPos('containerStackedBar', index(status), bearbeiter);
+    const popup = await s.popupAfter(() => page.mouse.click(p.x, p.y));
+    await popup.waitForLoadState('load').catch(() => {});
+    await popup.waitForSelector('#content', { timeout: 20000 });
+    await popup.waitForSelector('table.issues', { timeout: 20000 });
+    return popup;
+  };
+  const betreffe = (popup) => popup.evaluate(() => [...document.querySelectorAll('table.issues tbody tr.issue td.subject')].map((td) => td.textContent.trim()).sort());
+  const faelle = [[STATUS.neu, 1, ['[mc-ui] M1', '[mc-ui] M2', '[mc-ui] M6']], [STATUS.erledigt, 2, ['[mc-ui] M3', '[mc-ui] M5']], [STATUS.neu, 2, ['[mc-ui] S1']]];
+  for (const [status, bearbeiter, betreffeErwartet] of faelle) {
+    const popup = await klick(status, bearbeiter);
+    const erwarteteUrl = `/projects/mc-ui/issues?set_filter=1&f%5B%5D=status_id&op%5Bstatus_id%5D=%3D&v%5Bstatus_id%5D%5B%5D=${statusId(status)}&f%5B%5D=assigned_to_id&op%5Bassigned_to_id%5D=%3D&v%5Bassigned_to_id%5D%5B%5D=${spalten[bearbeiter]}&`;
+    assert.ok(popup.url().includes(erwarteteUrl), popup.url());
+    assert.deepEqual(await betreffe(popup), betreffeErwartet, `${status} / ${c.categories[bearbeiter]}`);
+    await popup.close();
+  }
+  assert.deepEqual(s.pageErrors.filter((e) => !TOOLTIP_FEHLER.test(e)), [], 'kein Skriptfehler außer dem bekannten Q03');
 }, { allowPageErrors: FEHLER });
 
 test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issues were found.", keine Diagramme, Highcharts-Fehler 13 und kein Fortschrittsbalken (Ist)', async (s) => {

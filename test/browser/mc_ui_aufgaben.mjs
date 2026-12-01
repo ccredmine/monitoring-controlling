@@ -1,10 +1,10 @@
 // Browser-Tests F08-F15 (Seite "Tasks Management": Statusdiagramme, Tracker, Management, Überfällige, Projekt ohne Tickets).
 // Ist-Verhalten, auch wo fehlerhaft (Q03, Q13, Q14, Q23, Q26). Voraussetzung: Testwelt aus support/seed_world.rb
 // (mc-ui mit Unterprojekt: 8 Tickets, 5 offen, 3 geschlossen, 2 überfällig; Neu 4, In Bearbeitung 1, Erledigt 3).
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
 import { svgTexts } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const STATUS_ALLE = ['Neu', 'In Bearbeitung', 'Gelöst', 'Feedback', 'Erledigt', 'Abgewiesen'];
 
 /** Öffnet die Aufgaben-Seite und wartet, bis alle sieben Diagramme (mit Fortschrittsbalken) gezeichnet und stabil sind. */

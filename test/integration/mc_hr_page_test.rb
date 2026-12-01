@@ -3,7 +3,7 @@
 require File.expand_path('../test_helper', __dir__)
 
 # F19 bis F21: Personal-Seite (Tickets je Bearbeiter, nach Status gestapelt).
-# Browser-Anteil: Darstellung beider Diagramme (F20: das gestapelte Diagramm bleibt wegen Q04 leer/fehlerhaft),
+# Browser-Anteil: Darstellung beider Diagramme,
 # Klick auf Säule/Segment öffnet die Ticketliste, Scrollbalken, Tooltips.
 class McHrPageTest < McIntegrationTest
   STATUS_NAMES = %w[New Assigned Resolved Feedback Closed Rejected].freeze
@@ -81,7 +81,7 @@ class McHrPageTest < McIntegrationTest
     assert_includes response.body, "type: 'bar'"
     assert_includes response.body, "text: 'Assignee and issues by situation'"
     assert_includes response.body, "stacking: 'normal'"
-    names = response.body.scan(/name:\s*'([^']*)',\s*data:\s*\[\s*\[&quot;/).flatten
+    names = response.body.scan(/name:\s*'([^']*)',\s*data:\s*\[\{"y"/).flatten
     # Die Reihenfolge der Reihen ist die der Datenbankabfrage, nicht die Status-Position; geprüft wird nur,
     # dass es je Status genau eine Reihe gibt (verglichen werden die sortierten Namen)
     assert_equal STATUS_NAMES.sort, names.sort
@@ -89,25 +89,29 @@ class McHrPageTest < McIntegrationTest
     assert_equal %w[unassigned Anna Berta], categories_of('containerStackedBar')
   end
 
-  def test_F20_reihendaten_werden_als_maskiertes_ruby_array_ausgegeben
+  def test_F20_reihendaten_sind_gueltiges_json_je_bearbeiter_und_status
     get_hr
     ids = [0, @anna.id, @berta.id]
     counts = {
       'New' => [3, 3, 2], 'Assigned' => [1, 0, 0], 'Resolved' => [0, 0, 0],
       'Feedback' => [0, 0, 0], 'Closed' => [1, 0, 2], 'Rejected' => [0, 0, 0]
     }
+    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    series = block.scan(/name:\s*'([^']*)',\s*data:\s*(\[[^\]]*\])/).to_h
+    assert_equal counts.keys.sort, series.keys.sort
     counts.each do |name, values|
       status = IssueStatus.find_by!(name: name)
-      array = ids.zip(values).map { |uid, n| "{y: #{n}, user_id: #{uid}, issue_status_id: #{status.id}}," }
-      # Ist-Verhalten (Q04): kein html_safe, daher &quot;...&quot; statt echter Objekte; Highcharts bekommt ungültiges JS
-      assert_includes mc_squash, mc_squash("name: '#{name}', data: [ #{mc_html(array.inspect)} ]"), "Reihe #{name}"
+      expected = ids.zip(values).map { |uid, n| { 'y' => n, 'user_id' => uid, 'issue_status_id' => status.id } }
+      assert_equal expected, JSON.parse(series.fetch(name)), "Reihe #{name}"
     end
   end
 
-  def test_F20_stapeldaten_sind_kein_gueltiges_javascript
+  def test_F20_stapeldaten_sind_nicht_html_maskiert
     get_hr
-    assert_includes response.body, '&quot;{y: '
-    assert_no_match(/data:\s*\[\s*\{y: \d+, user_id: \d+, issue_status_id/, response.body)
+    block = response.body[/renderTo: 'containerStackedBar'.*?<\/script>/m]
+    assert block, 'Skript des gestapelten Balkens nicht gefunden'
+    assert_not_includes block, '&quot;'
+    assert_match(/data:\s*\[\{"y":\d+,"user_id":\d+,"issue_status_id":\d+\}/, block)
   end
 
   def test_F20_klick_oeffnet_ticketliste_nach_status_und_bearbeiter

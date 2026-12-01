@@ -1,8 +1,8 @@
 // Browser-Tests F05 (Menueleiste der Plugin-Seiten) und F07 (Kopfdateien, jQuery-Ueberschreibung).
 // Ist-Verhalten, auch wo fehlerhaft (Q03, Q16, Q23). Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const LINKS = [
   ['tasks', 'Tasks Management', '/home_monitoring_controlling_project/index/mc-ui'],
   ['time', 'Time Management', '/mc_time_mgmt_project/index/mc-ui'],

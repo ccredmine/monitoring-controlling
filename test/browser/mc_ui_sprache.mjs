@@ -3,10 +3,10 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q26: feste Texte "Progress", "Tarefas por Situação", "Tarefas atrasadas", Highcharts-Menütexte
 // englisch). Die Sprache des Kontos "manager" wird je Test umgestellt und am Ende (auch bei Abbruch) zurückgestellt.
 // Erwartete Texte stammen aus config/locales/<Sprache>.yml des Plugins (support/common.mjs: localeValue).
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
 import { svgTexts, serverToday, addDays, strftime, localeValue } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const SPRACHEN = ['de', 'en', 'fr', 'pl', 'pt-BR', 'ru', 'tr', 'zh'];
 
 /** Text der Sprachdatei; fehlt der Schlüssel dort, gilt wie in Redmine der englische Text (Rückfall). */

@@ -97,7 +97,6 @@ async function loginState(user) {
 
 // Bekannte Ist-Fehler der Plugin-Seiten
 export const TOOLTIP_FEHLER = /\.tooltip is not a function/;       // Q03: jQuery 1.7.1 ohne jQuery UI ueberschreibt Redmines jQuery
-export const STAPEL_FEHLER = /Unexpected token '&'/;               // Q04: Reihendaten des gestapelten Balkens als HTML-maskiertes Ruby-Array
 export const HC13_FEHLER = /highcharts\.com\/errors\/13/;       // F21: Skripte ohne Container (Projekt ohne Tickets)
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -387,7 +386,7 @@ const tests = [];
  * Registriert einen Test. fn bekommt t (Sitzung mit Helfern, siehe makeSession).
  * Optionen: user (Login-Name, Vorgabe "manager"; null = anonym), allowPageErrors (true oder Liste von RegExp:
  * JavaScript-Ausnahmen der Seite, die Teil des festgehaltenen Ist-Verhaltens sind; bei einer Liste scheitert der Test an
- * jedem anderen Fehler. Auf allen Plugin-Seiten gilt TOOLTIP_FEHLER, auf der Personal-Seite zusaetzlich STAPEL_FEHLER).
+ * jedem anderen Fehler. Auf allen Plugin-Seiten gilt TOOLTIP_FEHLER).
  */
 export function test(name, fn, options = {}) { tests.push({ name, fn, options }); }
 

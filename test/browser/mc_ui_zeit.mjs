@@ -1,10 +1,10 @@
 // Browser-Tests F16-F18 (Seite "Time Management": Soll-/Ist-Stunden über die Zeit, je Version, Fehlertext ohne Fälligkeiten).
 // Ist-Verhalten, auch wo fehlerhaft (Q03). Voraussetzung: Testwelt aus support/seed_world.rb. Fälligkeiten sind relativ zu heute (T):
 // Soll kumuliert an T-10, T-5, T-2, T+3, T+7 = 2, 6, 9, 15, 16; Ist kumuliert 0, 5, 7.5, 10.5, 10.5 (Zeitbuchungen T-8 .. T).
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
 import { svgTexts, serverToday, addDays, strftime } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
 async function zeitSeite(s, ident = 'mc-ui') {
   const res = await s.open('time', ident, { charts: 3 });

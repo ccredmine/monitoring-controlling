@@ -1,8 +1,8 @@
 // Browser-Tests F06 (Fortschrittsbalken in der Menüleiste aller drei Plugin-Seiten).
-// Ist-Verhalten, auch wo fehlerhaft (Q04, Q26, F21). Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, STAPEL_FEHLER, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
+// Ist-Verhalten, auch wo fehlerhaft (Q26, F21). Voraussetzung: Testwelt aus support/seed_world.rb.
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER, eventually } from './support/harness.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const SEITEN = ['tasks', 'time', 'hr'];
 
 /** Zustand des Fortschrittsbalkens: gezeichnete Rechtecke, Beschriftungen, Größe und Reihendaten. */

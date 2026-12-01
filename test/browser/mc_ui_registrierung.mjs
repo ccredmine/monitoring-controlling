@@ -1,6 +1,6 @@
 // Browser-Tests F01 bis F04: Plugin-Liste, Projekt-Modul, Rollenrechte, Reiter im Projektmenue.
 // Ist-Verhalten, auch wo fehlerhaft. Voraussetzung: Testwelt aus support/seed_world.rb (siehe run.sh).
-import { test, run, assert, url, eventually, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, url, eventually, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
 
 const MENU_LINK = '#main-menu a.redmine-monitoring-controlling';
 const MODUL_BOX = '#project_enabled_module_names_monitoring_controlling_project';
@@ -178,7 +178,7 @@ test('F04 - Projektmenü: Reiter "Monitoring & Controlling" führt auf die Tasks
     // der Reiter zeigt immer auf die Tasks-Seite, auch wenn er auf Zeit-/Personal-Seite markiert ist
     assert.equal(await aktiv.getAttribute('href'), '/home_monitoring_controlling_project/index/mc-ui');
   }
-}, { allowPageErrors: [TOOLTIP_FEHLER, STAPEL_FEHLER] });
+}, { allowPageErrors: [TOOLTIP_FEHLER] });
 
 test('F04 - Reiter nur mit aktivem Modul und Recht view_home_monitoring_controlling (Rolle nur Tasks sieht ihn; ohne Modul, Nichtmitglied, ohne Rechte nicht)', async (s) => {
   const { page } = s;

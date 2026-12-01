@@ -2,10 +2,10 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q21: der Export schickt das Diagramm per HTTP-POST an http://export.highcharts.com/;
 // Q26: Menütexte immer englisch). Das Testgerüst lässt fremde Hosts nicht durch: die Anfrage wird abgefangen (abgebrochen) und
 // hier nur aufgezeichnet. Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER } from './support/harness.mjs';
+import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
 import { localeValue } from './support/common.mjs';
 
-const FEHLER = [TOOLTIP_FEHLER, STAPEL_FEHLER, HC13_FEHLER];
+const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 const ZIEL = /^http:\/\/export\.highcharts\.com\/$/;
 const MENUE = ['Download PNG image', 'Download JPEG image', 'Download PDF document', 'Download SVG vector image'];
 const GROSSE_DIAGRAMME = {

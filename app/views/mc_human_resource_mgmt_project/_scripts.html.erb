@@ -151,10 +151,8 @@ $(document).ready(function() {
 		<% @statusesByAssigneds.group_by(&:id).each do |s, t| %>
 		{
 			name: '<%= IssueStatus.find(s).name%>',
-            data: [
-              <%= t.map {|a| "{y: " + a.totalassignedbystatuses.to_i.to_s + ", user_id: " + (a.assigned_to_id.nil? ? "0" : a.assigned_to_id.to_s) + ", issue_status_id: " + a.id.to_s + "},"} %>
-            ]
-		}, 
+            data: <%= raw json_escape(t.map { |a| { y: a.totalassignedbystatuses.to_i, user_id: a.assigned_to_id.to_i, issue_status_id: a.id } }.to_json) %>
+		},
 		<%end%>
 		]
 		
