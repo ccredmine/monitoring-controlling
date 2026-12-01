@@ -14,8 +14,10 @@ class McVisibilityTest < McIntegrationTest
     assert_response :success
   end
 
-  def categories_of(container)
-    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[.*?\])\s*,\s*labels/m, 1]
+  # Achsentexte eines Diagramms der Zeit-Seite (nach der Liste folgt "labels") bzw. der Personal-Seite (hr: true)
+  def categories_of(container, hr: false)
+    tail = hr ? '' : '\\s*,\\s*labels'
+    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[.*?\])#{tail}/m, 1]
     assert list, "Achse von #{container} nicht gefunden"
     JSON.parse(list)
   end
@@ -169,7 +171,7 @@ class McVisibilityTest < McIntegrationTest
     [@mc_admin, @vis_all].each do |user|
       get_page(:hr, user)
       assert_equal 6, mc_assign(:totalIssues)
-      assert_equal %w[unassigned Anna Berta MC], categories_of('containerColumnBar')
+      assert_equal %w[unassigned Anna Berta MC], categories_of('containerColumnBar', hr: true)
       assert_includes mc_squash, mc_squash(%(data: [{"y":2,"user_id":0},{"y":2,"user_id":#{@anna.id}},{"y":1,"user_id":#{@berta.id}},{"y":1,"user_id":#{@vis_own.id}}]))
       assert_equal({ nil => 2, @anna.id => 2, @berta.id => 1, @vis_own.id => 1 }, hr_counts)
       assert_equal [5.0, 1.0], progress
@@ -180,8 +182,8 @@ class McVisibilityTest < McIntegrationTest
     get_page(:hr, @vis_default)
     assert_equal 4, mc_assign(:totalIssues)
     # Berta hat nur das private V3, sie fehlt ganz; unzugewiesen: V2 (W2 ist privat)
-    assert_equal %w[unassigned Anna MC], categories_of('containerColumnBar')
-    assert_equal %w[unassigned Anna MC], categories_of('containerStackedBar')
+    assert_equal %w[unassigned Anna MC], categories_of('containerColumnBar', hr: true)
+    assert_equal %w[unassigned Anna MC], categories_of('containerStackedBar', hr: true)
     assert_includes mc_squash, mc_squash(%(data: [{"y":1,"user_id":0},{"y":2,"user_id":#{@anna.id}},{"y":1,"user_id":#{@vis_own.id}}]))
     assert_equal({ nil => 1, @anna.id => 2, @vis_own.id => 1 }, hr_counts)
     # je Status: Assigned (nur W2, privat) hat keinen Treffer
@@ -194,7 +196,7 @@ class McVisibilityTest < McIntegrationTest
   def test_F19_F20_nur_eigene_tickets
     get_page(:hr, @vis_own)
     assert_equal 1, mc_assign(:totalIssues)
-    assert_equal %w[MC], categories_of('containerColumnBar')
+    assert_equal %w[MC], categories_of('containerColumnBar', hr: true)
     assert_equal({ @vis_own.id => 1 }, hr_counts)
     assert_not_includes response.body, 'Anna'
     assert_equal [1.0, 0.0], progress
