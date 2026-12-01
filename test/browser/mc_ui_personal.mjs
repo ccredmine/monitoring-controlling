@@ -165,16 +165,16 @@ test('F20 - Q19: Statusname mit Skriptende bleibt Reihenname im gestapelten Balk
   assert.deepEqual(s.pageErrors, [], 'kein Skriptfehler');
 });
 
-test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issues were found.", keine Diagramme, Highcharts-Fehler 13 und kein Fortschrittsbalken (Ist)', async (s) => {
+test('F21 - Personal-Seite eines Projekts ohne Tickets (Leer): Hinweis "No issues were found.", keine Diagramme, Highcharts-Fehler 13, Fortschrittsbalken trotzdem gezeichnet (Ist)', async (s) => {
   const { page } = s;
   await s.open('hr', 'mc-ui-leer', { progress: false });
   await page.waitForTimeout(2500);
   assert.equal((await page.locator('#errorExplanation').innerText()).trim(), 'No issues were found.');
   assert.equal(await page.locator('.central_charts h2').count(), 0);
   assert.equal(await page.locator('.central_charts .highcharts-container').count(), 0, 'keine Diagramme');
-  // Ist: die Skripte laufen auch ohne Tickets, die Container fehlen: Highcharts-Fehler 13; der Fortschrittsbalken wird danach nicht mehr gezeichnet
+  // Ist: die Skripte laufen auch ohne Tickets, die Container fehlen: Highcharts-Fehler 13; der Fortschrittsbalken wird trotzdem gezeichnet (Q03: jQuery 3 führt die weiteren ready-Blöcke aus)
   assert.ok(s.pageErrors.some((e) => HC13_FEHLER.test(e)), `Highcharts-Fehler 13 fehlt: ${s.pageErrors.join(' | ')}`);
-  assert.equal(await page.locator('#progressbar svg').count(), 0, 'kein Fortschrittsbalken');
+  await page.locator('#progressbar svg').waitFor();
   assert.equal(await page.locator('nav#menu ul li a').count(), 3, 'Menüleiste ist da');
   assert.equal(await page.locator('nav#menu a.menu_selected').innerText(), 'Human Resource Management');
   // Hauptprojekt mit Tickets zum Vergleich: der Fortschrittsbalken ist da

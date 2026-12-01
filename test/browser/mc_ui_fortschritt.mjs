@@ -111,7 +111,7 @@ test('F06 - Fortschrittsbalken anderer Projekte: Unterprojekt 1 offen / 1 erledi
   assert.deepEqual((await balken(page)).reihen.map((r) => r.y), [5, 3]);
 });
 
-test('F06 F15 - Projekt ohne Tickets (Leer): Balken mit 0/0 und zwei Beschriftungen "0.00 %" auf Aufgaben- und Zeit-Seite, Personal-Seite ohne Balken (F21)', async (s) => {
+test('F06 F15 - Projekt ohne Tickets (Leer): Balken mit 0/0 und zwei Beschriftungen "0.00 %" auf Aufgaben- und Zeit-Seite, auch auf der Personal-Seite (F21 trotz Highcharts-Fehler 13)', async (s) => {
   const { page } = s;
   for (const seite of ['tasks', 'time']) {
     await s.open(seite, 'mc-ui-leer');
@@ -120,11 +120,12 @@ test('F06 F15 - Projekt ohne Tickets (Leer): Balken mit 0/0 und zwei Beschriftun
     assert.deepEqual(b.reihen.map((r) => r.y), [0, 0]);
     assert.deepEqual(b.farben, ['#A0A0A0', '#006600']);
   }
-  // Ist (F21): Highcharts-Fehler 13 auf der Personal-Seite bricht die nachfolgenden ready-Blöcke ab, kein Balken
-  await s.open('hr', 'mc-ui-leer', { progress: false });
-  await page.waitForTimeout(2500);
-  assert.equal(await page.locator('#progressbar svg').count(), 0, 'Personal-Seite ohne Tickets: kein Fortschrittsbalken');
-  assert.equal(await page.locator('#progressbar').count(), 1, 'der Platzhalter ist da');
+  // Ist (F21, Q03): der Highcharts-Fehler 13 der Personal-Seite bricht die nachfolgenden ready-Blöcke nicht mehr ab (jQuery 3
+  // fängt Ausnahmen je Handler ab), der Fortschrittsbalken wird gezeichnet
+  await s.open('hr', 'mc-ui-leer');
+  assert.equal(await page.locator('#progressbar svg').count(), 1, 'Personal-Seite ohne Tickets: Fortschrittsbalken gezeichnet');
+  const hr = await balken(page);
+  assert.deepEqual(hr.texte, ['0.00 %', '0.00 %']);
   assert.ok(s.pageErrors.some((e) => HC13_FEHLER.test(e)), 'Highcharts-Fehler 13 erwartet');
 }, { allowPageErrors: [HC13_FEHLER] });
 

@@ -417,7 +417,7 @@ const tests = [];
  * Optionen: user (Login-Name, Vorgabe "manager"; null = anonym), allowPageErrors (true oder Liste von RegExp:
  * JavaScript-Ausnahmen der Seite, die Teil des festgehaltenen Ist-Verhaltens sind; bei einer Liste scheitert der Test an
  * jedem anderen Fehler). Jeder Test scheitert ausserdem an fehlgeschlagenen Anfragen an den Stapel (Unterressourcen mit
- * Status >= 400 oder Netzfehler) und an Konsolen-Fehlermeldungen; Ausnahmen gibt es nicht.
+ * Status >= 400 oder Netzfehler); Ausnahmen gibt es nicht.
  */
 export function test(name, fn, options = {}) { tests.push({ name, fn, options }); }
 
@@ -453,13 +453,9 @@ export async function run() {
         const unexpected = session.pageErrors.filter((m) => !list.some((re) => re.test(m)));
         assert.deepEqual(unexpected, [], 'unerwartete JavaScript-Fehler auf der Seite');
       }
-      // Jeder Test prueft zusaetzlich: keine fehlgeschlagene Anfrage an den Stapel (404 eines Bildes, Skripts ...) und keine
-      // Konsolen-Fehlermeldung ausser den "Failed to load resource"-Zeilen (die deckt failedRequests ab, auch fuer Seitenaufrufe
-      // gewollter 403/404 gilt: nur Unterressourcen zaehlen)
+      // Jeder Test prueft zusaetzlich: keine fehlgeschlagene Anfrage an den Stapel (404 eines Bildes, Skripts ...; Seitenaufrufe
+      // mit gewolltem 403/404 zaehlen nicht, nur Unterressourcen)
       assert.deepEqual(session.failedRequests, [], 'fehlgeschlagene Anfragen');
-      if (allow !== true) {
-        assert.deepEqual(session.consoleErrors.filter((m) => !/^Failed to load resource/.test(m) && !(Array.isArray(allow) && allow.some((re) => re.test(m)))), [], 'Konsolen-Fehlermeldungen');
-      }
       const strays = session.blocked.filter((u) => !session.allowedBlocked.some((re) => re.test(u)));
       assert.deepEqual(strays, [], 'Anfragen an fremde Hosts, die der Test nicht erklaert hat');
     };

@@ -36,7 +36,7 @@
 	     <b><%= issue.typemanagement %>: <%= issue.totalissues %></b>
 	     <div><%= t :manageable_text_tip %></div><br/>
 	    <%else%>	
-	     <b><a href="#hiddenModalContentUnmanageable" title='<%= issue.typemanagement %>: <%= issue.totalissues %>' class="mc-modal-link" onclick="showModal('hiddenModalContentUnmanageable', '600px', this.title); return false;"><%= issue.typemanagement %>: <%= issue.totalissues %></a></b>
+	     <b><a href="#hiddenModalContentUnmanageable" title='<%= issue.typemanagement %>: <%= issue.totalissues %>' data-modal-title='<%= issue.typemanagement %>: <%= issue.totalissues %>' class="mc-modal-link" onclick="showModal('hiddenModalContentUnmanageable', '600px', this.dataset.modalTitle); return false;"><%= issue.typemanagement %>: <%= issue.totalissues %></a></b>
 	     <div><%= t :unmanageable_text_tip %></div>
 	     <div id="hiddenModalContentUnmanageable" class="mc-modal-content" style="display: none;">
 	      <% @unmanagementissues.each do |unmanagementissue| %>
@@ -56,7 +56,7 @@
 	  <%@overdueissueschart.each do |issue|%>
 	   <div>
 	    <%if (issue.id == 2)%>
-	     <b><a href="#hiddenModalContentOverdue" title='<%=issue.typeissue%>(<%=issue.totalissuedelayed%>)' class="mc-modal-link" onclick="showModal('hiddenModalContentOverdue', '600px', this.title); return false;"><%=issue.typeissue%>: <%=issue.totalissuedelayed%></a></b>
+	     <b><a href="#hiddenModalContentOverdue" title='<%=issue.typeissue%>(<%=issue.totalissuedelayed%>)' data-modal-title='<%=issue.typeissue%>(<%=issue.totalissuedelayed%>)' class="mc-modal-link" onclick="showModal('hiddenModalContentOverdue', '600px', this.dataset.modalTitle); return false;"><%=issue.typeissue%>: <%=issue.totalissuedelayed%></a></b>
 	     <div id="hiddenModalContentOverdue" class="mc-modal-content" style="display: none;">
 	     <% @overdueissues.each do |delayed| %>
 	      <%link_name = delayed.id.to_s+' - '+delayed.subject%>

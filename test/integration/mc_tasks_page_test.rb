@@ -328,7 +328,7 @@ class McTasksPageTest < McIntegrationTest
     end
     # F13 (Q03): Dialog von Redmine (showModal) statt Thickbox; der Inhalt steckt in einem versteckten Element mit der Ziel-ID
     assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentUnmanageable' do |links|
-      assert_includes links.first['onclick'], "showModal('hiddenModalContentUnmanageable', '600px', this.title)"
+      assert_includes links.first['onclick'], "showModal('hiddenModalContentUnmanageable', '600px', this.dataset.modalTitle)"
     end
     assert_select 'div#hiddenModalContentUnmanageable[style=?]', 'display: none;'
   end
@@ -357,7 +357,7 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'div.mini_note b', text: 'To be delivered: 2'
     assert_select 'a.mc-modal-link[title=?]', 'Overdue(2)', text: 'Overdue: 2'
     assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentOverdue' do |links|
-      assert_includes links.first['onclick'], "showModal('hiddenModalContentOverdue', '600px', this.title)"
+      assert_includes links.first['onclick'], "showModal('hiddenModalContentOverdue', '600px', this.dataset.modalTitle)"
     end
   end
 

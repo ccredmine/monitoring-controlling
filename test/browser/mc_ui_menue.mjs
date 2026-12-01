@@ -88,19 +88,18 @@ test('F05 - Klick auf einen Leistenlink wechselt die Seite und verschiebt die Ma
   assert.equal((await page.locator('nav#menu a.menu_selected').innerText()).trim(), 'Tasks Management');
 });
 
-test('F05 - Leiste auch ohne Tickets (Projekt "[mc-ui] Leer"): drei Links, Fortschrittsbalken (Personal-Seite: ungezeichnet, F21)', async (s) => {
+test('F05 - Leiste auch ohne Tickets (Projekt "[mc-ui] Leer"): drei Links, Fortschrittsbalken auf allen drei Seiten (Personal-Seite trotz Highcharts-Fehler 13, F21)', async (s) => {
   const { page } = s;
   for (const [seite] of LINKS) {
-    const res = await s.open(seite, 'mc-ui-leer', { progress: seite !== 'hr' });
+    const res = await s.open(seite, 'mc-ui-leer');
     assert.equal(res.status(), 200);
-    if (seite === 'hr') await page.waitForTimeout(2500); // Negativbeweis: der Balken kommt auch spaeter nicht
     assert.equal(await page.locator('nav#menu ul li a').count(), 3, seite);
-    // Ist (F21): auf der Personal-Seite ohne Tickets wirft das Diagramm-Skript (Container fehlt, Highcharts-Fehler 13) und
-    // der danach registrierte Fortschrittsbalken wird nicht mehr gezeichnet; der Platz (span#progressbar) bleibt leer
+    // Ist (F21, Q03): auf der Personal-Seite ohne Tickets wirft ein Diagramm-Skript (Container fehlt, Highcharts-Fehler 13);
+    // mit Redmines jQuery 3 bricht das die nachfolgenden ready-Blöcke nicht mehr ab, der Fortschrittsbalken wird gezeichnet
     assert.equal(await page.locator('nav#menu span#progressbar').count(), 1, seite);
-    assert.equal(await page.locator('nav#menu span#progressbar svg').count(), seite === 'hr' ? 0 : 1, seite);
+    assert.equal(await page.locator('nav#menu span#progressbar svg').count(), 1, seite);
   }
-});
+}, { allowPageErrors: [HC13_FEHLER] });
 
 test('F05 F24 - Leiste zeigt alle drei Links auch mit nur einem Recht; gesperrte Seiten liefern beim Klick 403', async (s) => {
   const { page } = s;
@@ -138,7 +137,7 @@ test('F07 Q03 - Kopfdateien: nur noch 4 Plugin-Dateien (CSS, Highcharts, Highsto
     assert.equal(antworten.length, KOPFDATEIEN.length, `${seite}: Zahl der Plugin-Dateien`);
     assert.deepEqual([...new Set(antworten.map((r) => r.status))], [200]);
     // Redmines eigenes jQuery (3.7.1 + UI) ist das einzige und kommt vor den Plugin-Dateien
-    const jqs = kopf.filter((u) => /jquery/i.test(u));
+    const jqs = kopf.filter((u) => /\/jquery-\d/i.test(u));
     assert.equal(jqs.length, 1, `${seite}: genau ein jQuery: ${jqs.join(' ')}`);
     assert.ok(/jquery-3\.7\.1/.test(jqs[0]), jqs[0]);
     assert.ok(kopf.indexOf(jqs[0]) < kopf.findIndex((u) => /redmine_monitoring_controlling\//.test(u)), 'Redmines jQuery vor den Plugin-Dateien');
@@ -166,8 +165,8 @@ test('F07 Q03 - Redmines jQuery bleibt unberührt: $ ist 3.7.1 mit jQuery UI (to
     assert.equal(jq.showModal, 'function', 'showModal aus Redmines application.js');
     assert.ok(jq.highcharts, 'Highcharts geladen');
     assert.deepEqual(s.pageErrors, [], `${seite}: kein Skriptfehler (insbesondere kein ".tooltip is not a function")`);
-    // Redmines Skripte liefen durch: die Seitenleiste lässt sich ein- und ausklappen (collapsibleSidebar)
-    if (await page.locator('#sidebar').count()) assert.ok(await page.locator('#sidebar-switch-button').count() >= 1, `${seite}: Schalter der Seitenleiste`);
+    // Redmines Skript der Seitenleiste ist als jQuery-Erweiterung da und lief ohne Fehler (die Plugin-Seiten haben keine Seitenleiste)
+    assert.equal(await page.evaluate(() => typeof window.jQuery.fn.collapsibleSidebar), 'function', `${seite}: collapsibleSidebar`);
   }
 });
 
