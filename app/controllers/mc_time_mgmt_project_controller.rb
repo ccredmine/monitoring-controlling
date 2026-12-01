@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class McTimeMgmtProjectController < ApplicationController
   # Remove unloadable
   layout 'base'
@@ -9,17 +11,17 @@ class McTimeMgmtProjectController < ApplicationController
   VersionRow = Struct.new(:version, :effective_date, :estimated_hours, :sumestimatedhours, :sumspenthours)
 
   def index
-    #tool instance
+    # tool instance
     tool = McTools.new
 
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
-    #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
+    # get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
     projectIds = tool.return_id_list(@project.id, :view_mc_time_mgmt_project)
 
     # Stunden (geplant wie gebucht) nur aus Projekten, in denen der Benutzer Zeitbuchungen sehen darf (view_time_entries, Modul
     # Zeiterfassung aktiv). Darf er es im Hauptprojekt nicht, zeigt die Seite keine Summen, sondern einen Hinweis.
     projectIds = Project.where(id: projectIds).where(Project.allowed_to_condition(User.current, :view_time_entries)).pluck(:id)
-    @timeForbidden = !projectIds.include?(@project.id)
+    @timeForbidden = projectIds.exclude?(@project.id)
     projectIds = [] if @timeForbidden
 
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
@@ -35,8 +37,9 @@ class McTimeMgmtProjectController < ApplicationController
     # (nur Buchungen, die der Benutzer nach TimeEntry.visible sehen darf, z. B. bei Rolle "nur eigene Zeitbuchungen" die eigenen)
     visible_time_entries = TimeEntry.visible(User.current)
     spent_by_day = visible_time_entries.where(project_id: projectIds)
-                            .where("time_entries.issue_id IS NULL OR time_entries.issue_id IN (#{issues.select('issues.id').to_sql})")
-                            .group(:spent_on).sum(:hours)
+                                       .where('time_entries.issue_id IS NULL OR ' \
+                                              "time_entries.issue_id IN (#{issues.select('issues.id').to_sql})")
+                                       .group(:spent_on).sum(:hours)
     cumulated = 0.0
     @issuesSpentHours = estimated_by_date.map do |due_date, hours|
       cumulated += hours.to_f
@@ -59,11 +62,10 @@ class McTimeMgmtProjectController < ApplicationController
   end
 
   private
+
   def find_project
     @project = Project.find(params[:id])
   rescue ActiveRecord::RecordNotFound
     render_404
   end
-
-
 end

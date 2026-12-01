@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class McTools
   # This class holds useful functions
   # user on Monitoring & Controlling plugin
@@ -14,14 +16,14 @@ class McTools
 
   # return subprojects ID
   def subProjects(id)
-     Project.find_by_sql("select * from projects where parent_id = #{id.to_i}")
+    Project.find_by_sql("select * from projects where parent_id = #{id.to_i}")
   end
-    
+
   # Plugin-Recht je Seite (Controllername -> Recht); der Fortschrittsbalken im Menue nimmt das Recht der angezeigten Seite
   PAGE_PERMISSIONS = {
     'home_monitoring_controlling_project' => :view_home_monitoring_controlling,
-    'mc_time_mgmt_project' => :view_mc_time_mgmt_project,
-    'mc_human_resource_mgmt_project' => :view_mc_human_resource_mgmt_project
+    'mc_time_mgmt_project'                => :view_mc_time_mgmt_project,
+    'mc_human_resource_mgmt_project'      => :view_mc_human_resource_mgmt_project
   }.freeze
 
   def self.page_permission(controller_name)
@@ -34,16 +36,14 @@ class McTools
   def return_id_list(id, permission, user = User.current)
     ids = [id.to_i]
     root = Project.find_by(id: id.to_i)
-    if root && permission
-      ids.concat(root.descendants.where(Project.allowed_to_condition(user, permission)).reorder(:lft).pluck(:id))
-    end
+    ids.concat(root.descendants.where(Project.allowed_to_condition(user, permission)).reorder(:lft).pluck(:id)) if root && permission
     ids
   end
 
   # return the same IDs as comma separated text for SQL "IN (...)" clauses, e.g. "5, 7, 9"
   # (do NOT use it in Issue.where(project_id: [...]): a text is not an ID list, see return_id_list)
   def return_ids(id, permission, user = User.current)
-     return_id_list(id, permission, user).join(', ')
+    return_id_list(id, permission, user).join(', ')
   end
 
   # return total of tasks with closed flag false
@@ -51,20 +51,21 @@ class McTools
   def returnTotalOfClosedTasks(project_id, permission, user = User.current)
     countTasks(project_id, true, permission, user)
   end
+
   # done tasks
   def returnTotalOfOpenTasks(project_id, permission, user = User.current)
     countTasks(project_id, false, permission, user)
   end
-  
+
   private
-  #count tasks
-  def countTasks(project_id, isClosed, permission, user)
-    #get projects and sub projects (die Projekt-ID kommt vom bereits gefundenen @project; Unterprojekte nur mit Recht)
+
+  # count tasks
+  def countTasks(project_id, closed, permission, user)
+    # get projects and sub projects (die Projekt-ID kommt vom bereits gefundenen @project; Unterprojekte nur mit Recht)
     # und nur Tickets, die der Benutzer nach Redmines Ticketsichtbarkeit sehen darf
     Issue.visible(user)
          .where(project_id: return_id_list(project_id.to_i, permission, user))
-         .where(status_id: IssueStatus.where(is_closed: isClosed).select(:id))
+         .where(status_id: IssueStatus.where(is_closed: closed).select(:id))
          .count
   end
-  
 end

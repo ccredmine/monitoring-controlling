@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 class McHumanResourceMgmtProjectController < ApplicationController
   # Remove unloadable
   layout 'base'
@@ -8,11 +10,11 @@ class McHumanResourceMgmtProjectController < ApplicationController
   AssigneeRow = Struct.new(:assigned_to_id, :assigned_first_name, :assigned_last_name, :id, :name, :totalassignedbystatuses)
 
   def index
-    #tool instance
+    # tool instance
     tool = McTools.new
 
     # Hauptprojekt: @project kommt aus find_project (ID oder Kennung)
-    #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
+    # get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
     projectIds = tool.return_id_list(@project.id, :view_mc_human_resource_mgmt_project)
 
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
@@ -23,7 +25,7 @@ class McHumanResourceMgmtProjectController < ApplicationController
     # nur Mitglieder sichtbarer Projekte; gesperrte Konten sieht nur der Administrator). Tickets anderer Bearbeiter fliessen
     # weder in Saeulen und Balken noch in "unassigned" ein ("unassigned" nur fuer wirklich nicht zugewiesene Tickets).
     counts = issues.group(:assigned_to_id, :status_id).count
-    assignee_ids = counts.keys.map(&:first).compact.uniq
+    assignee_ids = counts.keys.filter_map(&:first).uniq
     assignees = Principal.visible(User.current).where(id: assignee_ids).order(:firstname, :lastname, :id).index_by(&:id)
     counts = counts.select { |(assigned_to_id, _status_id), _count| assigned_to_id.nil? || assignees.key?(assigned_to_id) }
 
@@ -42,11 +44,10 @@ class McHumanResourceMgmtProjectController < ApplicationController
   end
 
   private
+
   def find_project
     @project = Project.find(params[:id])
   rescue ActiveRecord::RecordNotFound
     render_404
   end
-
-
 end
