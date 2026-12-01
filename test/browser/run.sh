@@ -37,7 +37,7 @@ if [ -z "$TESTENV" ]; then
   TESTENV="$(cd "$HERE/../../../.." 2>/dev/null && pwd)/test-env"
 fi
 [ -d "$TESTENV/tools/node_modules/playwright" ] || { echo "test-env nicht gefunden: $TESTENV (--testenv angeben)" >&2; exit 2; }
-case "$SLOT" in 4|5|6|7|8|9) ;; *) echo "Slot muss 4..9 sein" >&2; exit 2 ;; esac
+case "$SLOT" in 3|4|5|6|7|8|9) ;; *) echo "Slot muss 3..9 sein" >&2; exit 2 ;; esac
 
 PORT=$((13000 + 10 * SLOT))
 BASE="http://127.0.0.1:$PORT"
