@@ -18,7 +18,7 @@ class McHumanResourceMgmtProjectController < ApplicationController
     project_ids = tool.return_id_list(@project.id, :view_mc_human_resource_mgmt_project)
 
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
-    issues = Issue.visible(User.current).where(project_id: project_ids)
+    issues = McTools.visible_issues(User.current).where(project_id: project_ids)
 
     # Je Bearbeiter (nicht zugewiesen zuerst, dann nach Vor- und Nachname) und je Status die Zahl der sichtbaren Tickets.
     # Bearbeiter erscheinen nur, wenn der Benutzer sie nach Principal.visible sehen darf (Rolle "Benutzer sichtbar": alle oder

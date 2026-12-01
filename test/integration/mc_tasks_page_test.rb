@@ -65,16 +65,16 @@ class McTasksPageTest < McIntegrationTest
     assert_includes response.body, "stacking: 'percent'"
     assert_includes response.body, "color: '#A0A0A0'"
     assert_includes response.body, "color: '#006600'"
-    # Q02/Q20: nur Projekte mit Recht und aktivem Modul (nicht mc-hidden, archiviert, ohne Modul; das geschlossene mc-closed zählt
-    # seit Q20 mit, weil die Rechte `read` sind); offen: M1 M2 M4 M6 S1 SS1 CL1; geschlossen: M3 M5 S2
-    assert_equal [7.0], mc_series('To be delivered').last
+    # C2: alle Projekte des Baums, in denen der Benutzer das Recht hat (nicht mc-hidden); archiviertes, geschlossenes und
+    # Unterprojekt ohne Modul zählen wie im Altstand mit; offen: M1 M2 M4 M6 S1 SS1 AR1 CL1 NM1; geschlossen: M3 M5 S2
+    assert_equal [9.0], mc_series('To be delivered').last
     assert_equal [3.0], mc_series('Delivered').last
   end
 
   def test_F06_fortschrittsbalken_auch_auf_zeit_und_personalseite
     [:time, :hr].each do |page|
       mc_get(page, user: mc_actor(:all))
-      assert_equal [7.0], mc_series('To be delivered').last, "Seite #{page}"
+      assert_equal [9.0], mc_series('To be delivered').last, "Seite #{page}"
       assert_equal [3.0], mc_series('Delivered').last, "Seite #{page}"
     end
   end
@@ -172,9 +172,9 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F08_ueberschrift_mit_anzahl_und_ueberfaelligen
     get_tasks
-    # Q02/Q20: 10 Tickets (mc-hidden, archiviert und ohne Modul zählen für dieses Mitglied nicht; das geschlossene mc-closed
-    # mit CL1 zählt seit Q20 mit), 2 offene mit Fälligkeit vor heute (M1, S1)
-    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 10 task(s), 2 overdue(s)'
+    # C2: 12 Tickets (nur mc-hidden zählt für dieses Mitglied nicht; archiviert, geschlossen und ohne Modul zählen wie im
+    # Altstand mit), 3 offene mit Fälligkeit vor heute (M1, S1, NM1)
+    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 12 task(s), 3 overdue(s)'
   end
 
   def test_F08_abschnittsueberschriften_und_leerer_hinweis
@@ -203,7 +203,7 @@ class McTasksPageTest < McIntegrationTest
     get_tasks
     assert_includes response.body, "renderTo: 'container',"
     assert_includes response.body, %(text: "#{@main.name}")
-    expected = 'data: [["New", 6], ["Assigned", 1], ["Resolved", 0], ["Feedback", 0], ["Closed", 3], ["Rejected", 0]]'
+    expected = 'data: [["New", 8], ["Assigned", 1], ["Resolved", 0], ["Feedback", 0], ["Closed", 3], ["Rejected", 0]]'
     assert_includes mc_squash, mc_squash(expected)
     assert_includes response.body, "this.point.name +'</b>: '+ Highcharts.numberFormat(this.y,0) +' task(s)'"
   end
@@ -217,12 +217,12 @@ class McTasksPageTest < McIntegrationTest
   def test_F09_prozent_nenner_ist_der_ganze_baum
     get_tasks
     # Q09: vorher @totalIssues = 6 (nur das Hauptprojekt) und Prozentspalte 133.33 für "New" (8 von 6);
-    # jetzt der ganze berechtigte Baum (Q02/Q20: 10 Tickets, "New" 6 = 60.0)
+    # jetzt der ganze berechtigte Baum (C2: 12 Tickets, "New" 8 = 66.67)
     # die Prozentspalte bleibt ungenutzt, die Torte rechnet im Browser
-    assert_equal 10, mc_assign(:totalIssues)
+    assert_equal 12, mc_assign(:totalIssues)
     new_status = mc_assign(:statuses).find { |s| s.name == 'New' }
-    assert_equal 6, new_status.totalissues.to_i
-    assert_in_delta 60.0, new_status.percent.to_f, 0.01
+    assert_equal 8, new_status.totalissues.to_i
+    assert_in_delta 66.67, new_status.percent.to_f, 0.01
     assert_in_delta 100.0, mc_assign(:statuses).sum { |s| s.percent.to_f }, 0.01
   end
 
@@ -231,7 +231,7 @@ class McTasksPageTest < McIntegrationTest
   def test_F10_saeulen_je_status_mit_anzahl
     get_tasks
     assert_includes response.body, "renderTo: 'containerColumn'"
-    { 'New' => 6.0, 'Assigned' => 1.0, 'Resolved' => 0.0, 'Feedback' => 0.0, 'Closed' => 3.0, 'Rejected' => 0.0 }.each do |name, n|
+    { 'New' => 8.0, 'Assigned' => 1.0, 'Resolved' => 0.0, 'Feedback' => 0.0, 'Closed' => 3.0, 'Rejected' => 0.0 }.each do |name, n|
       assert_equal [[n]], mc_series(name), "Status #{name}"
     end
     assert_includes mc_squash, mc_squash('categories: ["New", "Assigned", "Resolved", "Feedback", "Closed", "Rejected"]')
@@ -254,8 +254,8 @@ class McTasksPageTest < McIntegrationTest
   def test_F11_kreis_je_tracker_nach_position
     get_tasks
     assert_includes response.body, "renderTo: 'categoryPie'"
-    # Bug: M1 M3 M5 S1 S2 SS1 CL1 = 7; Feature request: M2 M4 M6 = 3 (Q02: ohne H1, AR1, NM1; CL1 zählt seit Q20)
-    assert_includes mc_squash, mc_squash('data: [["Bug", 7], ["Feature request", 3]]')
+    # Bug: M1 M3 M5 S1 S2 SS1 AR1 CL1 NM1 = 9; Feature request: M2 M4 M6 = 3 (ohne H1: kein Mitglied in mc-hidden)
+    assert_includes mc_squash, mc_squash('data: [["Bug", 9], ["Feature request", 3]]')
   end
 
   def test_F11_nur_tracker_mit_tickets_erscheinen
@@ -275,7 +275,7 @@ class McTasksPageTest < McIntegrationTest
     assert_includes response.body, "color: '#4572A7'"
     assert_includes mc_squash, mc_squash('categories: ["Bug","Feature request"]')
     # Reihenfolge im Text: Aufgabenseite zuerst, Fortschrittsbalken danach
-    assert_equal [[4.0, 3.0], [7.0]], mc_series('To be delivered')
+    assert_equal [[6.0, 3.0], [9.0]], mc_series('To be delivered')
     assert_equal [[3.0, 0.0], [3.0]], mc_series('Delivered')
   end
 
@@ -289,8 +289,8 @@ class McTasksPageTest < McIntegrationTest
     assert_not_includes response.body, '<svg onload'
     assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
     assert_includes response.body, %(text: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;")
-    assert_includes mc_squash, mc_squash('data: [["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",6]')
-    assert_includes mc_squash, mc_squash('["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;",7]')
+    assert_includes mc_squash, mc_squash('data: [["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",8]')
+    assert_includes mc_squash, mc_squash('["\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(3)\\u0026gt;",9]')
     # die Reihe der Saeule heisst wie der Status
     assert_includes response.body, %(name: "\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(2)\\u0026gt;",)
     assert_includes mc_squash,
@@ -310,25 +310,25 @@ class McTasksPageTest < McIntegrationTest
     get_tasks
     assert_includes response.body, "renderTo: 'managementissues'"
     assert_includes response.body, "text: 'Manageable Tasks'"
-    assert_includes mc_squash, mc_squash('data: [["Manageable(s)", 7], ["Unmanageable(s)", 3]]')
-    assert_select 'div.mini_note b', text: 'Manageable(s): 7'
+    assert_includes mc_squash, mc_squash('data: [["Manageable(s)", 8], ["Unmanageable(s)", 4]]')
+    assert_select 'div.mini_note b', text: 'Manageable(s): 8'
     assert_select 'div.mini_note div', text: 'Tasks with due date.'
     assert_select 'div.mini_note div', text: 'Tasks without due date.'
-    assert_select 'a.mc-modal-link[title=?]', 'Unmanageable(s): 3', text: 'Unmanageable(s): 3'
+    assert_select 'a.mc-modal-link[title=?]', 'Unmanageable(s): 4', text: 'Unmanageable(s): 4'
   end
 
   def test_F13_tooltip_nenner_ist_die_zahl_der_sichtbaren_tickets_des_baums
     get_tasks
-    # Q06 (löst Q14): "task(s) of <sichtbare Tickets im Teilbaum>" = 10 (Q20: mit CL1)
+    # Q06 (löst Q14): "task(s) of <sichtbare Tickets im Teilbaum>" = 12 (C2: mit AR1, CL1 und NM1)
     # vorher die Tickets des Hauptprojekts (6, "30 task(s) of 2")
-    assert_equal 10, mc_assign(:totalIssues)
-    assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+10;")
+    assert_equal 12, mc_assign(:totalIssues)
+    assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+12;")
     assert_not_includes mc_squash, mc_squash("' task(s) of '+6;")
   end
 
   def test_F13_unmanageable_liste_verweist_auf_tickets
     get_tasks
-    expected = [@m4, @s2, @ss1]
+    expected = [@m4, @s2, @ar1, @ss1] # sortiert nach Ticketnummer (C2: auch das Ticket aus dem archivierten Projekt)
     assert_select 'div#hiddenModalContentUnmanageable a', expected.size
     expected.each do |issue|
       assert_select 'div#hiddenModalContentUnmanageable a[href=?]', "/issues/#{issue.id}", text: "#{issue.id} - #{issue.subject}"
@@ -340,11 +340,19 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'div#hiddenModalContentUnmanageable.hidden'
   end
 
-  def test_F13_liste_enthaelt_kein_ticket_aus_archiviertem_projekt
-    # Q02: vorher stand AR1 (archiviertes Unterprojekt) in der Liste und in den Zahlen
+  def test_F13_liste_enthaelt_ticket_aus_archiviertem_projekt_fuer_den_berechtigten
+    # C2: wie im Altstand zählt das archivierte Unterprojekt für den, der die Tickets vor der Archivierung sehen durfte
     get_tasks
-    assert_select 'div#hiddenModalContentUnmanageable a', text: "#{@ar1.id} - [mc] AR1", count: 0
+    assert_select 'div#hiddenModalContentUnmanageable a', text: "#{@ar1.id} - [mc] AR1"
+    assert_includes response.body, '[mc] AR1'
+  end
+
+  def test_F13_liste_enthaelt_kein_ticket_aus_archiviertem_projekt_ohne_mitgliedschaft
+    # Wer im archivierten Unterprojekt kein Mitglied ist (und dort keine Nichtmitglieder-Rechte hat), sieht AR1 nicht
+    Member.where(user_id: mc_actor(:all).id, project_id: @archived.id).destroy_all
+    get_tasks
     assert_not_includes response.body, '[mc] AR1'
+    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 11 task(s), 3 overdue(s)'
   end
 
   # F14 ----------------------------------------------------------------------
@@ -354,15 +362,15 @@ class McTasksPageTest < McIntegrationTest
     assert_includes response.body, "renderTo: 'delayedissues'"
     assert_includes response.body, "text: 'Overdue Tasks'"
     # Ist-Verhalten (Q13): M5 (geschlossen, Fälligkeit in der Zukunft) taucht nirgends auf
-    assert_includes mc_squash, mc_squash('data: [["Delivered", 1], ["Overdue", 2], ["To be delivered", 3]]')
-    assert_includes mc_squash, mc_squash("' task(s) of '+7+' Manageable(s)'")
+    assert_includes mc_squash, mc_squash('data: [["Delivered", 1], ["Overdue", 3], ["To be delivered", 3]]')
+    assert_includes mc_squash, mc_squash("' task(s) of '+8+' Manageable(s)'")
   end
 
   def test_F14_textzeilen_und_link_auf_ueberfaellige
     get_tasks
     assert_select 'div.mini_note b', text: 'Delivered: 1'
     assert_select 'div.mini_note b', text: 'To be delivered: 3'
-    assert_select 'a.mc-modal-link[title=?]', 'Overdue(2)', text: 'Overdue: 2'
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(3)', text: 'Overdue: 3'
     assert_select 'a.mc-modal-link[href=?]', '#hiddenModalContentOverdue' do |links|
       assert_includes links.first['onclick'], "showModal('hiddenModalContentOverdue', '600px', this.dataset.modalTitle)"
     end
@@ -370,10 +378,10 @@ class McTasksPageTest < McIntegrationTest
 
   def test_F14_liste_ueberfaelliger_nach_faelligkeit_mit_tagen
     get_tasks
-    assert_select 'div#hiddenModalContentOverdue a', 2
+    assert_select 'div#hiddenModalContentOverdue a', 3
     links = css_select('div#hiddenModalContentOverdue a').map(&:text)
-    assert_equal [@m1, @s1].map { |i| "#{i.id} - #{i.subject}" }, links
-    assert_equal(['5 day(s) late', '2 day(s) late'],
+    assert_equal [@m1, @nm1, @s1].map { |i| "#{i.id} - #{i.subject}" }, links
+    assert_equal(['5 day(s) late', '4 day(s) late', '2 day(s) late'],
                  css_select('div#hiddenModalContentOverdue span').map { |n| n.text.strip })
     assert_select 'div#hiddenModalContentOverdue a[href=?]', "/issues/#{@m1.id}"
   end
@@ -383,20 +391,21 @@ class McTasksPageTest < McIntegrationTest
     get_tasks(@main, user: mc_actor(:tasks))
     assert_select 'div#hiddenModalContentOverdue a', text: "#{@h1.id} - [mc] H1", count: 0
     assert_not_includes response.body, '[mc] H1'
-    assert_select 'a.mc-modal-link[title=?]', 'Overdue(2)'
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(3)'
+    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 12 task(s), 3 overdue(s)'
     get "/issues/#{@h1.id}"
     assert_response :forbidden
   end
 
   def test_F14_admin_sieht_das_ticket_aus_dem_nicht_oeffentlichen_projekt
-    # Q02/Q20: der Administrator hat in mc-hidden Zugriff (archiviert/ohne Modul bleiben draussen, geschlossen zählt mit)
+    # C2: der Administrator sieht alle 13 Tickets des Baums wie im Altstand (auch archiviert, geschlossen, Unterprojekt ohne Modul)
     get_tasks(@main, user: @mc_admin)
     assert_select 'div#hiddenModalContentOverdue a', text: "#{@h1.id} - [mc] H1"
-    assert_select 'a.mc-modal-link[title=?]', 'Overdue(3)'
-    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 11 task(s), 3 overdue(s)'
-    assert_not_includes response.body, '[mc] AR1'
-    assert_not_includes response.body, '[mc] CL1'
-    assert_not_includes response.body, '[mc] NM1'
+    assert_select 'div#hiddenModalContentOverdue a', text: "#{@nm1.id} - [mc] NM1"
+    assert_select 'a.mc-modal-link[title=?]', 'Overdue(4)'
+    assert_select 'div.central_charts h2', text: 'Tasks by Statuses - 13 task(s), 4 overdue(s)'
+    assert_includes response.body, '[mc] AR1' # ohne Fälligkeit: steht in der Liste der nicht planbaren Tickets
+    assert_not_includes response.body, '[mc] CL1' # mit Fälligkeit in der Zukunft: steht in keiner Liste
   end
 
   # F15 ----------------------------------------------------------------------

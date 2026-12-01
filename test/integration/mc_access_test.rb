@@ -52,7 +52,7 @@ class McAccessTest < McIntegrationTest
     nach_kennung = [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
     mc_get(:tasks, @main.id.to_s, user: mc_actor(:all))
     assert_equal nach_kennung, [mc_series('To be delivered').last, mc_series('Delivered').last, mc_assign(:all_project_issues).size]
-    assert_equal [7.0], mc_series('To be delivered').last
+    assert_equal [9.0], mc_series('To be delivered').last
     assert_equal [3.0], mc_series('Delivered').last
   end
 

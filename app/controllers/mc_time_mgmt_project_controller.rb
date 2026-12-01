@@ -20,12 +20,12 @@ class McTimeMgmtProjectController < ApplicationController
 
     # Stunden (geplant wie gebucht) nur aus Projekten, in denen der Benutzer Zeitbuchungen sehen darf (view_time_entries, Modul
     # Zeiterfassung aktiv). Darf er es im Hauptprojekt nicht, zeigt die Seite keine Summen, sondern einen Hinweis.
-    project_ids = Project.where(id: project_ids).where(Project.allowed_to_condition(User.current, :view_time_entries)).pluck(:id)
+    project_ids = Project.where(id: project_ids).where(McTools.project_condition(User.current, :view_time_entries)).pluck(:id)
     @timeForbidden = project_ids.exclude?(@project.id)
     project_ids = [] if @timeForbidden
 
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
-    issues = Issue.visible(User.current).where(project_id: project_ids)
+    issues = McTools.visible_issues(User.current).where(project_id: project_ids)
 
     # total issues from the project and subprojects
     @totalIssues = issues.count
@@ -35,7 +35,7 @@ class McTimeMgmtProjectController < ApplicationController
                               .group(:due_date).order(:due_date).sum(:estimated_hours)
     # (Buchungen ohne Ticket und Buchungen auf sichtbare Tickets; Stunden auf nicht sichtbaren Tickets zaehlen nicht mit)
     # (nur Buchungen, die der Benutzer nach TimeEntry.visible sehen darf, z. B. bei Rolle "nur eigene Zeitbuchungen" die eigenen)
-    visible_time_entries = TimeEntry.visible(User.current)
+    visible_time_entries = McTools.visible_time_entries(User.current)
     spent_by_day = visible_time_entries.where(project_id: project_ids)
                                        .where('time_entries.issue_id IS NULL OR ' \
                                               "time_entries.issue_id IN (#{issues.select('issues.id').to_sql})")

@@ -40,35 +40,35 @@ class McTimePageTest < McIntegrationTest
 
   def test_F16_x_achse_jedes_faelligkeitsdatum_ohne_unterticket_aufsteigend
     get_time
-    # Q02/Q20: M3 T-10, M1 T-5, S1 T-2, CL1 T+2 (geschlossenes Projekt zählt seit Q20), M2 T+3, M5 T+7
-    # (H1 und NM1 liegen in Projekten ohne Zugriff); M6 (T+6) hat ein Elternticket
-    assert_equal [-10, -5, -2, 2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
+    # C2: M3 T-10, M1 T-5, NM1 T-4 (Projekt ohne Modul zählt mit), S1 T-2, CL1 T+2 (geschlossenes Projekt), M2 T+3, M5 T+7
+    # (H1 liegt in mc-hidden ohne Zugriff); M6 (T+6) hat ein Elternticket
+    assert_equal [-10, -5, -4, -2, 2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
   end
 
   def test_F16_unterticket_ist_nicht_in_der_zeitachse
     get_time
     # Ist-Verhalten (Q12): Tickets mit Elternticket werden ausgefiltert, M6 (T+6, 5 Std.) fehlt
     assert_not_includes categories_of('containerSpentHours'), day(6)
-    assert_equal [2.0, 6.0, 9.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    assert_equal [2.0, 6.0, 13.0, 16.0, 16.0, 22.0, 23.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_geplant_kumuliert_bis_zum_datum
     get_time
-    # 2 (M3), +4 (M1), +3 (S1), +0 (CL1, ohne Schätzung), +6 (M2), +1 (M5)
-    assert_equal [2.0, 6.0, 9.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    # 2 (M3), +4 (M1), +7 (NM1), +3 (S1), +0 (CL1, ohne Schätzung), +6 (M2), +1 (M5)
+    assert_equal [2.0, 6.0, 13.0, 16.0, 16.0, 22.0, 23.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_gebucht_summe_aller_buchungen_bis_zum_datum
     get_time
-    # Buchungen (Q02: ohne die 4.0 aus mc-hidden): -8: 2.0, -6: 3.0, -4: 1.5, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5;
-    # Stand an den Fälligkeitstagen -10, -5, -2, +2 (CL1), +3, +7
-    assert_equal [0.0, 5.0, 7.5, 10.5, 10.5, 10.5], mc_series('Executed').first
+    # Buchungen (ohne die 4.0 aus mc-hidden): -8: 2.0, -7: 1.0 (AR1), -6: 3.0, -5: 2.0 (NM1), -4: 1.5, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5;
+    # Stand an den Fälligkeitstagen -10, -5, -4 (NM1), -2, +2 (CL1), +3, +7
+    assert_equal [0.0, 8.0, 9.5, 10.5, 13.5, 13.5, 13.5], mc_series('Executed').first
   end
 
   def test_F16_kreis_einsatz_nimmt_letzten_wert
     get_time
-    assert_equal %w[16.0 13.0], response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten
-    assert_equal %w[10.5 6.0], response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten
+    assert_equal %w[23.0 13.0], response.body.scan(/name: 'Estimated',\s*y: ([\d.]+)/).flatten
+    assert_equal %w[13.5 6.0], response.body.scan(/name: 'Executed',\s*y: ([\d.]+)/).flatten
     assert_includes response.body, "color: '#4572A7'"
     assert_includes response.body, "color: '#AA4643'"
   end
@@ -78,7 +78,7 @@ class McTimePageTest < McIntegrationTest
     get_time
     format = mc_de(:default_date_format)
     assert_not_equal FORMAT, format
-    assert_equal [-10, -5, -2, 2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
+    assert_equal [-10, -5, -4, -2, 2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
     assert_select 'div.central_charts h2', text: mc_de(:time_mgmt_label_title)
   end
 
@@ -241,7 +241,24 @@ class McTimePageTest < McIntegrationTest
   def test_F16_F17_administrator_sieht_alle_stunden
     get_time(@main, user: @mc_admin)
     assert_select '#errorExplanation', 0
-    assert_equal 14.5, mc_series('Executed').first.last
+    assert_equal 17.5, mc_series('Executed').first.last # Summe aller Buchungen des Baums, wie im Altstand
+  end
+
+  def test_F16_F17_administrator_und_vollrechte_benutzer_sehen_die_summen_des_altstands
+    # Altstand: Soll und Ist über alle Unterprojekte (auch archiviert, ohne Modul, geschlossen); Vollrechte-Benutzer ohne mc-hidden
+    # Administrator: zusätzlich H1 (T-1, 8.0 geplant, 4.0 gebucht am T-3)
+    [@mc_admin, mc_voll].each do |user|
+      get_time(@main, user: user)
+      assert_equal [2.0, 6.0, 13.0, 16.0, 24.0, 24.0, 30.0, 31.0], mc_series('Estimated').first, user.login
+      assert_equal [0.0, 8.0, 9.5, 14.5, 17.0, 17.5, 17.5, 17.5], mc_series('Executed').first, user.login
+    end
+  end
+
+  def test_F16_F17_ohne_mitgliedschaft_im_privaten_unterprojekt_fehlen_dessen_stunden
+    # gewollte Abweichung vom Altstand (Q02): H1 (8.0 geplant, 4.0 gebucht) zählt nicht
+    get_time(@main, user: mc_actor(:all))
+    assert_equal [2.0, 6.0, 13.0, 16.0, 16.0, 22.0, 23.0], mc_series('Estimated').first
+    assert_equal [0.0, 8.0, 9.5, 10.5, 13.5, 13.5, 13.5], mc_series('Executed').first
   end
 
   # F18 ----------------------------------------------------------------------

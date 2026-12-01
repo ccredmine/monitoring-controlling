@@ -22,7 +22,7 @@ ActionMailer::Base.perform_deliveries = true
 #   @hidden    "mc-hidden"    NICHT öffentlich, keine Mitglieder ausser Berta, Unterprojekt von @main
 #   @archived  "mc-archived"  archiviert, Unterprojekt von @main
 #   @closed    "mc-closed"    geschlossen, Unterprojekt von @main
-#   @nomod     "mc-ohnemod"   Unterprojekt von @main OHNE das Modul "monitoring_controlling_project" (Q02)
+#   @nomod     "mc-ohnemod"   Unterprojekt von @main OHNE das Modul "monitoring_controlling_project" (C2: zählt trotzdem mit)
 #
 # Tickets (Typ, Status, Fälligkeit, Schätzung, Bearbeiter, Version):
 #   @main:     M1 Bug New T-5 4.0 Anna vA | M2 Feature New T+3 6.0 Anna vA | M3 Bug Closed T-10 2.0 Berta
@@ -35,10 +35,11 @@ ActionMailer::Base.perform_deliveries = true
 #   @subsub:   SS1 Bug New - - unzugewiesen
 #   @nomod:    NM1 Bug New T-4 7.0 unzugewiesen
 #   => 13 Tickets im Baum, davon fliessen je nach Benutzer nur die Tickets der Projekte ein, in denen er das Seitenrecht hat
-#   und in denen das Modul aktiv ist (Q02): Administrator 11 (M*, S*, SS1, H1, CL1; 8 offen, 3 geschlossen, 3 überfällig M1 S1 H1,
-#   8 mit und 3 ohne Fälligkeit; das geschlossene @closed zählt seit K7/Q20 mit, die Rechte sind read: true);
-#   die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod, NICHT in @hidden) 10
-#   (M*, S*, SS1, CL1; 7 offen, 3 geschlossen, 2 überfällig, 7 mit und 3 ohne Fälligkeit).
+#   (C2: das Modul im Unterprojekt und der Status archiviert/geschlossen spielen keine Rolle, wie im Altstand 0.1):
+#   Administrator 13 (M*, S*, SS1, H1, AR1, CL1, NM1; 10 offen, 3 geschlossen, 4 überfällig M1 S1 H1 NM1, 9 mit und 4 ohne Fälligkeit);
+#   die Mitglieder von mc_actor (Mitglied in @main, @sub, @subsub, @archived, @closed, @nomod, NICHT in @hidden) 12
+#   (M*, S*, SS1, AR1, CL1, NM1; 9 offen, 3 geschlossen, 3 überfällig M1 S1 NM1, 8 mit und 4 ohne Fälligkeit).
+#   Nicht gezählt wird, was der Benutzer nicht sehen darf (kein Mitglied, Recht fehlt, private Tickets, Zeitbuchungen ohne Recht).
 #
 # Sichtbarkeitsbaum (Q06, eigener Baum, damit die Zahlen oben unverändert bleiben): @vis "mc-sicht" mit Unterprojekt @vis_sub
 # "mc-sicht-sub" (beide öffentlich, Modul aktiv). Mitglieder: Anna und Berta (Bearbeiter), @vis_all (Rolle "alle Tickets"),
@@ -50,7 +51,8 @@ ActionMailer::Base.perform_deliveries = true
 #   => sichtbar: Administrator und @vis_all 6 | @vis_default 4 (V1 V2 V4 W1) | @vis_own 1 (V4)
 # Zeitbuchungen im Sichtbarkeitsbaum: 2.0 T-3 V1 | 5.0 T-2 V3 (privat) | 1.0 T-1 W1 | 0.5 T-1 Projekt @vis ohne Ticket
 # Zeitbuchungen (Stunden, Datum, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 4.0 T-3 H1
-#   | 1.0 T-2 Projekt @main ohne Ticket | 2.5 T-1 M2 | 0.5 T M5
+#   | 1.0 T-2 Projekt @main ohne Ticket | 2.5 T-1 M2 | 0.5 T M5 | 1.0 T-7 AR1 | 2.0 T-5 NM1
+#   (Summe aller 17.5; Mitglieder von mc_actor ohne H1: 13.5)
 # Versionen: vA "[mc] Version A" (@main, T+10), vB "[mc] Version B" (@sub, T+20),
 #   vC "[mc] Version C" (@hidden, T+30).
 # Benutzer: ein Administrator (mc_admin), je Rolle ein Mitglied von @main und der Unterprojekte ausser @hidden
@@ -147,6 +149,8 @@ module McTestWorld
     mc_time(nil, 1.0, -2, project: @main)
     mc_time(@m2, 2.5, -1)
     mc_time(@m5, 0.5, 0)
+    mc_time(@ar1, 1.0, -7)
+    mc_time(@nm1, 2.0, -5)
 
     mc_build_visibility_world(member_role)
 
@@ -217,8 +221,7 @@ module McTestWorld
                         spent_on: @today + days)
   end
 
-  # Unterprojekte, in denen ein mc_actor Mitglied ist (nicht @hidden; archiviert/geschlossen/ohne Modul fallen durch Status
-  # bzw. Modul heraus, nicht durch fehlende Mitgliedschaft)
+  # Unterprojekte, in denen ein mc_actor Mitglied ist (nicht @hidden; archiviert, geschlossen und ohne Modul zählen mit)
   def mc_actor_projects
     [@main, @sub, @subsub, @archived, @closed, @nomod]
   end
@@ -233,6 +236,18 @@ module McTestWorld
                             language: 'en')
       mc_actor_projects.each { |project| User.add_to_project(user, project, role) }
       user.define_singleton_method(:mc_role) { role }
+      user
+    end
+  end
+
+  # Benutzer mit allen Rechten (Rolle wie mc_actor(:all)) in jedem Projekt des Baums, auch im privaten @hidden: sieht wie der
+  # Administrator alles, daher gelten für ihn die Zahlen des Altstands (C2)
+  def mc_voll
+    @mc_voll ||= begin
+      role = Role.generate!(name: '[mc] voll', permissions: ACTOR_PERMS.fetch(:all), issues_visibility: 'all', users_visibility: 'all')
+      user = User.generate!(login: 'mc_voll', firstname: 'MC', lastname: 'Voll', mail: 'mc-voll@example.test',
+                            password: PASSWORD, password_confirmation: PASSWORD, language: 'en')
+      (mc_actor_projects + [@hidden]).each { |project| User.add_to_project(user, project, role) }
       user
     end
   end

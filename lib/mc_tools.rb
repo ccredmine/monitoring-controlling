@@ -30,13 +30,57 @@ class McTools
     PAGE_PERMISSIONS[controller_name.to_s]
   end
 
+  # Plugin-Rechte aller drei Seiten: der Fortschrittsbalken im Menue ist auf allen Seiten gleich und zaehlt ein Unterprojekt, wenn
+  # der Benutzer dort mindestens eine der drei Seiten sehen darf
+  def self.menu_permissions
+    PAGE_PERMISSIONS.values
+  end
+
+  # SQL-Bedingung fuer Projekte (Tabelle projects), in denen der Benutzer das Recht (oder eines der Rechte) hat. Redmines
+  # Rechtelogik (Project.allowed_to_condition), jedoch ohne die beiden Nebenbedingungen, die mit dem Recht nichts zu tun haben:
+  # Das Projektmodul des Plugins muss im Projekt nicht eingeschaltet sein (massgeblich ist das Modul am aufgerufenen Projekt,
+  # das authorize prueft), und archivierte Projekte zaehlen mit (siehe include_archived). Geschlossene Projekte zaehlen mit
+  # (die Rechte sind read).
+  def self.project_condition(user, permissions, skip_module: false)
+    rights_user = RightsUser.new(user)
+    conditions = Array(permissions).map do |permission|
+      include_archived(Project.allowed_to_condition(rights_user, permission, skip_pre_condition: skip_module), permission)
+    end
+    conditions.empty? ? '1=0' : "(#{conditions.join(' OR ')})"
+  end
+
+  # Tickets, die der Benutzer nach Redmines Ticketsichtbarkeit sehen darf (wie Issue.visible), auch in archivierten Projekten
+  def self.visible_issues(user = User.current)
+    Issue.joins(:project).where(include_archived(Issue.visible_condition(RightsUser.new(user)), :view_issues))
+  end
+
+  # Zeitbuchungen, die der Benutzer nach Redmines Regeln sehen darf (wie TimeEntry.visible), auch in archivierten Projekten
+  def self.visible_time_entries(user = User.current)
+    TimeEntry.joins(:project).where(include_archived(TimeEntry.visible_condition(RightsUser.new(user)), :view_time_entries))
+  end
+
+  # Redmines Bedingung laesst bei Lese-Rechten Projekte mit Status aktiv und geschlossen zu; hier kommt archiviert dazu.
+  # Findet sich die erwartete Zeile nicht (andere Redmine-Version), bleibt die Bedingung unveraendert: archivierte Projekte
+  # fallen dann heraus (sicherer Fall).
+  def self.include_archived(sql, permission)
+    return sql unless Redmine::AccessControl.permission(permission)&.read?
+
+    table = Project.table_name
+    sql.sub("#{table}.status IN (#{Project::STATUS_ACTIVE}, #{Project::STATUS_CLOSED})",
+            "#{table}.status IN (#{Project::STATUS_ACTIVE}, #{Project::STATUS_CLOSED}, #{Project::STATUS_ARCHIVED})")
+  end
+
   # return an array of Integer IDs: the project itself (von authorize bereits geprueft) and those of its descendants in which
-  # the user has the permission (Redmines Rechtelogik: Mitgliedschaft/Rolle, Sichtbarkeit, Modul monitoring_controlling_project
-  # aktiv, Status aktiv; archivierte und geschlossene Projekte fallen heraus). Ohne Recht (nil) bleibt nur das Projekt selbst.
+  # the user has the permission (Mitgliedschaft/Rolle, Sichtbarkeit, Status aktiv, geschlossen oder archiviert); Unterprojekte
+  # ohne das Projektmodul des Plugins zaehlen mit. Ohne Recht (nil) bleibt nur das Projekt selbst.
+  # permission: ein Recht oder eine Liste von Rechten (ein Recht aus der Liste genuegt)
   def return_id_list(id, permission, user = User.current)
     ids = [id.to_i]
     root = Project.find_by(id: id.to_i)
-    ids.concat(root.descendants.where(Project.allowed_to_condition(user, permission)).reorder(:lft).pluck(:id)) if root && permission
+    if root && permission.present?
+      condition = self.class.project_condition(user, permission, skip_module: true)
+      ids.concat(root.descendants.where(condition).reorder(:lft).pluck(:id))
+    end
     ids
   end
 
@@ -63,9 +107,9 @@ class McTools
   def countTasks(project_id, closed, permission, user)
     # get projects and sub projects (die Projekt-ID kommt vom bereits gefundenen @project; Unterprojekte nur mit Recht)
     # und nur Tickets, die der Benutzer nach Redmines Ticketsichtbarkeit sehen darf
-    Issue.visible(user)
-         .where(project_id: return_id_list(project_id.to_i, permission, user))
-         .where(status_id: IssueStatus.where(is_closed: closed).select(:id))
-         .count
+    self.class.visible_issues(user)
+        .where(project_id: return_id_list(project_id.to_i, permission, user))
+        .where(status_id: IssueStatus.where(is_closed: closed).select(:id))
+        .count
   end
 end

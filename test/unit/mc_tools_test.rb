@@ -9,31 +9,31 @@ class McToolsTest < McUnitTest
     @tools ||= McTools.new
   end
 
-  # Q02: Unterprojekte nur mit dem Seitenrecht des Benutzers und aktivem Modul (Status aktiv oder, seit Q20 mit `read`, geschlossen);
-  # das Hauptprojekt immer
+  # C2: Unterprojekte nur mit dem Seitenrecht des Benutzers; Modul im Unterprojekt und Status (aktiv, geschlossen, archiviert)
+  # spielen keine Rolle; das Hauptprojekt immer
   def test_F26_return_ids_liefert_komma_liste_ueber_den_berechtigten_baum
-    expected = [@main, @closed, @sub, @subsub, @hidden].map(&:id).join(', ')
+    expected = [@main, @archived, @closed, @nomod, @sub, @subsub, @hidden].map(&:id).join(', ')
     assert_equal expected, tools.return_ids(@main.id, PERM_TASKS, @mc_admin)
   end
 
-  def test_F26_return_ids_laesst_archivierte_und_projekte_ohne_modul_weg_geschlossene_nicht
-    # Q02: vorher stand jedes Unterprojekt über parent_id in der Liste, ohne Prüfung von Status, Modul und Recht
-    # Q20: die Rechte sind `read`, deshalb bleibt das geschlossene Projekt in der Liste (vorher nie)
-    ids = tools.return_ids(@main.id, PERM_TASKS, @mc_admin).split(', ').map(&:to_i)
-    assert_not_includes ids, @archived.id
-    assert_includes ids, @closed.id
-    assert_not_includes ids, @nomod.id
-    assert_includes ids, @hidden.id, 'der Administrator darf das nicht öffentliche Projekt sehen'
-    assert_equal ids.uniq, ids
+  def test_F26_return_ids_enthaelt_archivierte_und_projekte_ohne_modul_wie_im_altstand
+    # Altstand: jedes Unterprojekt stand über parent_id in der Liste; neu nur noch die, in denen der Benutzer das Recht hat
+    [@mc_admin, mc_actor(:all)].each do |user|
+      ids = tools.return_ids(@main.id, PERM_TASKS, user).split(', ').map(&:to_i)
+      [@archived, @closed, @nomod, @sub, @subsub].each { |project| assert_includes ids, project.id, "#{project.identifier} für #{user.login}" }
+      assert_equal ids.uniq, ids
+    end
+    assert_includes tools.return_id_list(@main.id, PERM_TASKS, @mc_admin), @hidden.id,
+                    'der Administrator darf das nicht öffentliche Projekt sehen'
   end
 
   def test_F26_return_ids_nicht_oeffentliches_unterprojekt_nur_fuer_mitglieder
     # Q02: mc_actor ist in mc-hidden kein Mitglied
     actor = mc_actor(:all)
-    assert_equal [@main, @closed, @sub, @subsub].map(&:id), tools.return_id_list(@main.id, PERM_TASKS, actor)
+    assert_equal [@main, @archived, @closed, @nomod, @sub, @subsub].map(&:id), tools.return_id_list(@main.id, PERM_TASKS, actor)
     User.add_to_project(actor, @hidden, actor.mc_role)
     actor.reload # Redmine merkt sich die Rollen je Projekt am Benutzerobjekt
-    assert_equal [@main, @closed, @sub, @subsub, @hidden].map(&:id), tools.return_id_list(@main.id, PERM_TASKS, actor)
+    assert_equal [@main, @archived, @closed, @nomod, @sub, @subsub, @hidden].map(&:id), tools.return_id_list(@main.id, PERM_TASKS, actor)
   end
 
   def test_F26_return_ids_prueft_das_recht_der_seite_je_unterprojekt
@@ -42,20 +42,97 @@ class McToolsTest < McUnitTest
     Member.where(user_id: actor.id, project_id: @sub.id).destroy_all
     zeit = Role.generate!(name: '[mc] nur Zeit', permissions: [PERM_TIME, :view_issues], issues_visibility: 'all')
     User.add_to_project(actor, @sub, zeit)
-    assert_equal [@main.id, @closed.id, @subsub.id], tools.return_id_list(@main.id, PERM_TASKS, actor),
-                 'Aufgaben-Seite: kein Recht in mc-sub'
-    assert_equal [@main.id, @closed.id, @sub.id, @subsub.id].sort, tools.return_id_list(@main.id, PERM_TIME, actor).sort
-    assert_equal [@main.id, @closed.id, @subsub.id], tools.return_id_list(@main.id, PERM_HR, actor)
+    rest = [@main, @archived, @closed, @nomod, @subsub].map(&:id)
+    assert_equal rest, tools.return_id_list(@main.id, PERM_TASKS, actor), 'Aufgaben-Seite: kein Recht in mc-sub'
+    assert_equal (rest + [@sub.id]).sort, tools.return_id_list(@main.id, PERM_TIME, actor).sort
+    assert_equal rest, tools.return_id_list(@main.id, PERM_HR, actor)
+  end
+
+  def test_F26_return_ids_archiviertes_projekt_nur_mit_rolle_dort
+    actor = mc_actor(:all)
+    assert_includes tools.return_id_list(@main.id, PERM_TASKS, actor), @archived.id
+    Member.where(user_id: actor.id, project_id: @archived.id).destroy_all
+    actor = User.find(actor.id)
+    assert_not_includes tools.return_id_list(@main.id, PERM_TASKS, actor), @archived.id
+    # Rolle im archivierten Projekt ohne das Recht der Seite: dort zählt es nicht
+    nur_zeit = Role.generate!(name: '[mc] nur Zeit archiviert', permissions: [PERM_TIME, :view_issues], issues_visibility: 'all')
+    User.add_to_project(actor, @archived, nur_zeit)
+    actor = User.find(actor.id)
+    assert_not_includes tools.return_id_list(@main.id, PERM_TASKS, actor), @archived.id
+    assert_includes tools.return_id_list(@main.id, PERM_TIME, actor), @archived.id
+  end
+
+  def test_F26_return_ids_projekt_zur_loeschung_vorgemerkt_bleibt_draussen
+    @sub.update_column(:status, Project::STATUS_SCHEDULED_FOR_DELETION)
+    assert_not_includes tools.return_id_list(@main.id, PERM_TASKS, @mc_admin), @sub.id
+  end
+
+  def test_F26_project_condition_listet_projekte_mit_dem_recht_und_beliebigem_modul
+    ids = Project.where(McTools.project_condition(mc_actor(:all), PERM_TASKS)).pluck(:id)
+    assert_includes ids, @main.id
+    assert_includes ids, @archived.id
+    assert_not_includes ids, @nomod.id, 'ohne skip_module verlangt die Bedingung das Modul des Plugins (Redmine-Regel)'
+    ids = Project.where(McTools.project_condition(mc_actor(:all), PERM_TASKS, skip_module: true)).pluck(:id)
+    assert_includes ids, @nomod.id
+    assert_not_includes ids, @hidden.id
+  end
+
+  def test_F26_project_condition_mit_mehreren_rechten_genuegt_eines
+    actor = mc_actor(:time)
+    assert_empty Project.where(McTools.project_condition(actor, PERM_TASKS, skip_module: true)).pluck(:id) & [@main.id, @sub.id]
+    ids = Project.where(McTools.project_condition(actor, McTools.menu_permissions, skip_module: true)).pluck(:id)
+    assert_includes ids, @main.id
+    assert_includes ids, @sub.id
+    assert_equal '1=0', McTools.project_condition(actor, [])
+  end
+
+  def test_F26_menu_permissions_sind_die_drei_seitenrechte
+    assert_equal [PERM_TASKS, PERM_TIME, PERM_HR], McTools.menu_permissions
+  end
+
+  def test_F26_include_archived_nur_fuer_lesende_rechte
+    sql = "projects.status IN (1, 5) AND x"
+    assert_equal 'projects.status IN (1, 5, 9) AND x', McTools.include_archived(sql, PERM_TASKS)
+    # ein schreibendes Recht (z. B. issues hinzufügen) bleibt unverändert
+    assert_equal sql, McTools.include_archived(sql, :add_issues)
+    # fehlt die erwartete Zeile, bleibt die Bedingung unverändert (archivierte Projekte fallen dann heraus)
+    assert_equal 'a = 1', McTools.include_archived('a = 1', PERM_TASKS)
+  end
+
+  def test_F26_rights_user_gibt_rollen_in_archivierten_projekten_dazu
+    actor = mc_actor(:all)
+    assert_not_includes actor.project_ids_by_role.values.flatten, @archived.id, 'Redmine selbst lässt archivierte Projekte aus'
+    rights = McTools::RightsUser.new(actor)
+    assert_includes rights.project_ids_by_role[actor.mc_role], @archived.id
+    assert_includes rights.project_ids_by_role[actor.mc_role], @sub.id
+    assert_equal actor.id, rights.id
+    assert_not rights.admin?
+  end
+
+  def test_F26_rights_user_nichtmitglied_bekommt_keine_rolle_im_nicht_oeffentlichen_projekt
+    rights = McTools::RightsUser.new(mc_outsider)
+    assert_not_includes rights.project_ids_by_role.values.flatten, @hidden.id, 'nicht öffentliches Projekt: keine Rolle'
+    # Die Rolle "Nichtmitglied" ohne projektbezogene Sonderrechte gilt über User#builtin_role, nicht über project_ids_by_role
+    assert_empty rights.project_ids_by_role.values.flatten
+  end
+
+  def test_F26_nichtmitglied_sieht_oeffentliches_archiviertes_projekt_ueber_die_nichtmitglieder_rolle
+    ids = ->(user) { Project.where(McTools.project_condition(user, :view_issues)).pluck(:id) }
+    assert_includes ids.call(mc_outsider), @archived.id, 'öffentlich, archiviert, Nichtmitglied darf Tickets sehen'
+    assert_not_includes ids.call(mc_outsider), @hidden.id, 'nicht öffentlich'
   end
 
   def test_F26_return_ids_nichtmitglied_bekommt_nur_das_hauptprojekt
     assert_equal [@main.id], tools.return_id_list(@main.id, PERM_TASKS, mc_outsider)
   end
 
-  def test_F26_return_ids_modul_im_unterprojekt_ist_massgeblich
-    assert_not_includes tools.return_id_list(@main.id, PERM_TASKS, @mc_admin), @nomod.id
+  def test_F26_return_ids_modul_im_unterprojekt_ist_ohne_bedeutung
+    # C2: wie im Altstand zählt das Unterprojekt mit oder ohne das Modul des Plugins (das Modul am aufgerufenen Projekt prüft authorize)
+    assert_includes tools.return_id_list(@main.id, PERM_TASKS, @mc_admin), @nomod.id
     @nomod.enable_module!(:monitoring_controlling_project)
     assert_includes tools.return_id_list(@main.id, PERM_TASKS, @mc_admin), @nomod.id
+    @nomod.disable_module!(:monitoring_controlling_project)
+    assert_includes tools.return_id_list(@main.id, PERM_TASKS, mc_actor(:all)), @nomod.id
   end
 
   def test_F26_return_ids_ohne_recht_nur_das_projekt_selbst
@@ -89,7 +166,7 @@ class McToolsTest < McUnitTest
     assert_kind_of Array, ids
     assert(ids.all?(Integer))
     assert_equal ids.join(', '), tools.return_ids(@main.id, PERM_TASKS, @mc_admin)
-    assert_equal [@main, @closed, @sub, @subsub, @hidden].map(&:id), ids
+    assert_equal [@main, @archived, @closed, @nomod, @sub, @subsub, @hidden].map(&:id), ids
     assert_equal [@subsub.id], tools.return_id_list(@subsub.id, PERM_TASKS, @mc_admin)
   end
 
@@ -104,15 +181,15 @@ class McToolsTest < McUnitTest
     ids = tools.return_id_list(@main.id, PERM_TASKS, @mc_admin)
     list = ids.join(', ')
     # Q09: vorher Issue.where(project_id: ["a, b, c"]) = project_id = a (6 Tickets); mit Array alle Tickets des Baums
-    # Q02/Q20: Administrator 11 (ohne archiviert und ohne Modul; das geschlossene mc-closed zählt mit)
-    assert_equal 11, Issue.where(project_id: ids).count
+    # C2: Administrator alle 13 Tickets des Baums (wie im Altstand)
+    assert_equal 13, Issue.where(project_id: ids).count
     assert_equal 6, Issue.where(project_id: [list]).count,
                  'der Text als Einzelwert zählt weiterhin nur das erste Projekt (Grund der Korrektur)'
-    assert_equal 11, Issue.find_by_sql("select * from issues where project_id in (#{list})").size
+    assert_equal 13, Issue.find_by_sql("select * from issues where project_id in (#{list})").size
   end
 
   def test_F06_zaehlung_offen_und_geschlossen_ueber_den_baum
-    assert_equal 8, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
+    assert_equal 10, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
     assert_equal 3, tools.returnTotalOfClosedTasks(@main.id, PERM_TASKS, @mc_admin)
   end
 
@@ -143,24 +220,31 @@ class McToolsTest < McUnitTest
 
   def test_F06_zaehlung_richtet_sich_nach_is_closed_des_status
     @m4.update_column(:status_id, 6) # Rejected, geschlossen
-    assert_equal 7, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
+    assert_equal 9, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
     assert_equal 4, tools.returnTotalOfClosedTasks(@main.id, PERM_TASKS, @mc_admin)
   end
 
-  def test_F06_zaehlung_nur_mit_recht_und_modul_im_unterprojekt
-    # Q02: vorher zählten alle 12 Tickets des Baums mit, auch die aus mc-hidden, archiviert (Q20: geschlossen zählt mit)
+  def test_F06_zaehlung_nur_mit_recht_im_unterprojekt
+    # Altstand: alle 13 Tickets des Baums; neu: ohne mc-hidden (kein Mitglied), archiviert, geschlossen und ohne Modul zählen mit
     actor = mc_actor(:tasks)
-    assert_equal 7, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, actor)
+    assert_equal 9, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, actor)
     assert_equal 3, tools.returnTotalOfClosedTasks(@main.id, PERM_TASKS, actor)
-    assert_equal 8, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
+    assert_equal 10, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
     assert_not_includes Issue.visible(mc_outsider).pluck(:id), @h1.id
+  end
+
+  def test_F06_zaehlung_ohne_mitgliedschaft_nur_das_hauptprojekt_und_dessen_oeffentliche_rechte
+    # Nichtmitglied: ohne Rolle mit dem Seitenrecht zählt kein Unterprojekt, im Hauptprojekt sind Tickets sichtbar (Rolle Nichtmitglied)
+    assert_equal [@main.id], tools.return_id_list(@main.id, PERM_TASKS, mc_outsider)
+    assert_equal 4, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, mc_outsider) # M1 M2 M4 M6 (nur Hauptprojekt)
+    assert_equal 2, tools.returnTotalOfClosedTasks(@main.id, PERM_TASKS, mc_outsider) # M3 M5
   end
 
   def test_F23_zaehlung_nimmt_die_projekt_id_ohne_zweite_suche
     # Q11: vorher NoMethodError, weil Project.find_by_identifier(<Nummer>) nil lieferte; jetzt zählt die ID direkt
-    assert_equal 8, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
+    assert_equal 10, tools.returnTotalOfOpenTasks(@main.id, PERM_TASKS, @mc_admin)
     assert_equal 3, tools.returnTotalOfClosedTasks(@main.id, PERM_TASKS, @mc_admin)
-    assert_equal 8, tools.returnTotalOfOpenTasks(@main.id.to_s, PERM_TASKS, @mc_admin)
+    assert_equal 10, tools.returnTotalOfOpenTasks(@main.id.to_s, PERM_TASKS, @mc_admin)
   end
 
   def test_F23_zaehlung_unbekannte_id_ist_null
