@@ -10,6 +10,8 @@
 #
 # Altbestand: `rubocop --auto-gen-config` schreibt .rubocop_todo.yml (wie Redmine selbst).
 
+inherit_from: .rubocop_todo.yml
+
 plugins:
   - rubocop-performance
   - rubocop-rails

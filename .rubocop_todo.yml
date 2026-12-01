@@ -1,0 +1,38 @@
+# Bewusst belassener Altbestand (standards/code.md Abschnitt 12). Jede Ausnahme ist begruendet;
+# neue Verstoesse ausserhalb dieser Liste blockieren. Stand: RuboCop 1.76.2, rubocop-rails 2.32.0,
+# rubocop-performance 1.25.0. Die Eintraege stehen auch im Aenderungsbericht (Abschnitt 2).
+
+# Oeffentliche Methoden von McTools (subProjects, returnTotalOfClosedTasks, returnTotalOfOpenTasks)
+# sind Vertrag: Tests und moegliche andere Plugins rufen sie unter diesem Namen auf (K7: keine Umbenennung
+# oeffentlicher Methoden). countTasks bleibt zusammen mit ihnen stehen.
+# Testmethoden heissen test_F<nn>_... : die Nummer F<nn> verweist auf den Aenderungsbericht und die Befunde.
+Naming/MethodName:
+  Exclude:
+    - 'lib/mc_tools.rb'
+    - 'test/**/*'
+
+# Die Instanzvariablen @totalIssues, @statusesByAssigneds, @issuesSpentHours, @spentHoursByVersion und
+# @timeForbidden werden von den Ansichten und den Tests gelesen; ein Umbenennen braucht Aenderungen an
+# den Views (Vertrag zwischen Controller und Ansicht, nicht im K7-Umfang).
+Naming/VariableName:
+  Exclude:
+    - 'app/controllers/*.rb'
+
+# Testnamen mit Ticketnummer (test_F23_..., test_F27_...), siehe Naming/MethodName.
+Naming/VariableNumber:
+  Exclude:
+    - 'test/**/*'
+
+# Die Tests und die Seed-Welt setzen Testdaten bewusst an Validierungen und Callbacks vorbei
+# (update_column/update_all: Faelligkeit, Status, Sperre ohne Journal und Mails).
+Rails/SkipsModelValidations:
+  Exclude:
+    - 'test/**/*'
+
+# Date.today liest die Systemzeitzone, Time.zone.today die Redmine-Zeitzone: die Umstellung
+# aendert, welcher Tag als "heute" fuer ueberfaellige Tickets gilt (Verhaltensaenderung; Befund Q24,
+# nicht im K7-Umfang). Tests und Seed-Welt rechnen mit demselben Tag wie der Controller.
+Rails/Date:
+  Exclude:
+    - 'app/controllers/home_monitoring_controlling_project_controller.rb'
+    - 'test/**/*'
