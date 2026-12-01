@@ -74,11 +74,22 @@ class McHrPageTest < McIntegrationTest
     assert_not_includes response.body, '</script><svg'
     assert_not_includes response.body, '<svg onload'
     # die Beschriftung bleibt der Name als Text und das Skript ist weiter gültiges JSON/JavaScript
-    assert_equal ['unassigned', ATTACK_TEXT, 'Berta'], categories_of('containerColumnBar')
-    assert_equal ['unassigned', ATTACK_TEXT, 'Berta'], categories_of('containerStackedBar')
-    assert_includes response.body, '\\u003c/script\\u003e\\u003csvg onload=alert(1)\\u003e'
+    # Q19: Highcharts bekommt "<" und ">" als &lt; und &gt; (McTools.chart_text), gezeichnet erscheint der Name unverändert
+    assert_equal ['unassigned', McTools.chart_text(ATTACK_TEXT), 'Berta'], categories_of('containerColumnBar')
+    assert_equal ['unassigned', McTools.chart_text(ATTACK_TEXT), 'Berta'], categories_of('containerStackedBar')
+    assert_includes response.body, '\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt;'
     # alle Skriptblöcke der Seite sind weiter geschlossen: gleich viele <script> wie </script>
     assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
+  end
+
+  # Highcharts macht aus <a href="..."> einen Link: der Name geht ohne Markup und ohne href="..." hinein
+  def test_F19_vorname_mit_link_wird_nicht_zum_highcharts_link
+    @anna.update!(firstname: '<a href="javascript:x">y')
+    get_hr
+    label = categories_of('containerColumnBar')[1]
+    assert_equal "&lt;a href=\u200B\"javascript:x\u200B\"&gt;y", label
+    assert_not_includes label, '<'
+    assert_not_includes label, 'href="'
   end
 
   def test_F19_gruppenname_als_bearbeiter_bleibt_text
@@ -90,8 +101,8 @@ class McHrPageTest < McIntegrationTest
     mc_issue(@main, 'G1', TRACKER_BUG, STATUS_NEW, assignee: group)
     get_hr
     assert_not_includes response.body, '</script><svg'
-    assert_includes categories_of('containerColumnBar'), ATTACK_TEXT
-    assert_includes categories_of('containerStackedBar'), ATTACK_TEXT
+    assert_includes categories_of('containerColumnBar'), McTools.chart_text(ATTACK_TEXT)
+    assert_includes categories_of('containerStackedBar'), McTools.chart_text(ATTACK_TEXT)
     assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
   end
 

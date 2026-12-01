@@ -145,11 +145,19 @@ class McTimePageTest < McIntegrationTest
     get_time
     assert_not_includes response.body, '</script><svg'
     assert_not_includes response.body, '<svg onload'
-    assert_includes response.body, '\\u003c/script\\u003e\\u003csvg onload=alert(1)\\u003e \\u003cbr/\\u003e'
-    assert_equal ["#{ATTACK_TEXT} <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}", "[mc] Version C <br/> #{day(30)}"],
+    assert_includes response.body, '\\u0026lt;/script\\u0026gt;\\u0026lt;svg onload=alert(1)\\u0026gt; \\u003cbr/\\u003e'
+    assert_equal ["#{McTools.chart_text(ATTACK_TEXT)} <br/> #{day(10)}", "[mc] Version B <br/> #{day(20)}", "[mc] Version C <br/> #{day(30)}"],
                  categories_of('containerSpentHoursByVersion')
     # alle Skriptblöcke der Seite sind weiter geschlossen: gleich viele <script> wie </script>
     assert_equal response.body.scan(/<script\b/).size, response.body.scan(%r{</script>}).size
+  end
+
+  def test_F17_versionsname_mit_link_wird_nicht_zum_highcharts_link
+    @va.update_column(:name, '<a href="javascript:x">y</a>')
+    get_time
+    label = categories_of('containerSpentHoursByVersion').first
+    assert_equal "&lt;a href=\u200B\"javascript:x\u200B\"&gt;y&lt;/a&gt; <br/> #{day(10)}", label
+    assert_not_includes label.sub(' <br/> ', ''), '<'
   end
 
   # F18 ----------------------------------------------------------------------

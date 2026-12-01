@@ -130,7 +130,7 @@ $(function () {
                 text: '<%=t :time_mgmt_version_label_title%>'
             },
             xAxis: {
-                categories: <%= raw json_escape(@spentHoursByVersion.map { |issue| issue.version + ' <br/> ' + issue.effective_date.to_date.strftime(t(:default_date_format)) }.to_json) %>,
+                categories: <%= raw json_escape(@spentHoursByVersion.map { |issue| McTools.chart_text(issue.version) + ' <br/> ' + issue.effective_date.to_date.strftime(t(:default_date_format)) }.to_json) %>,
 							labels: {
 			                    enabled: true
 			                    }

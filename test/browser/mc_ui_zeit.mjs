@@ -102,7 +102,12 @@ test('F16 F17 - Q05 Q19: Versionsname und Projektname mit Skriptende, Link und R
   const VERSION = '</script><svg onload=alert(3)>';
   const heute = await zeitSeite(s, 'mc-ui-xss');
   const c = await s.chart('containerSpentHoursByVersion');
-  assert.deepEqual(c.categories, [`${VERSION} <br/> ${strftime(addDays(heute, 15), '%Y/%m/%d')}`]);
+  const datum = strftime(addDays(heute, 15), '%Y/%m/%d');
+  assert.deepEqual(c.categories, [`${chartText(VERSION)} <br/> ${datum}`]);
+  // gezeichnet: Versionsname und Datum als zwei Zeilen, der Name unverändert als Text
+  const achse = gezeichnet(await page.evaluate(() => [...document.querySelectorAll('#containerSpentHoursByVersion text')]
+    .filter((t) => t.querySelectorAll('tspan').length > 1).map((t) => [...t.querySelectorAll('tspan')].map((x) => x.textContent.trim()).join('|'))));
+  assert.ok(achse.includes(`${VERSION}|${datum}`), `Achsenbeschriftung: ${achse.join(' || ')}`);
   // Q19: auch der Projektname (Link, Fettschrift, "&", Rückstrich) bleibt Text im Titel beider Diagramme
   assert.equal(c.title, chartText(XSS_PROJEKT));
   assert.equal((await s.chart('containerSpentHours')).title, chartText(XSS_PROJEKT));

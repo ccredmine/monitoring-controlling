@@ -1,14 +1,15 @@
 <%
 # Je Bearbeiter eine Zeile der Abfrage (Reihenfolge wie die Datenreihen): Beschriftung, Ticketzahl, Nutzer-ID.
 # Bearbeiter ohne Zuweisung: Text "unassigned", Nutzer-ID 0. Beschriftung: Vorname, sonst Nachname (bei Gruppen der Gruppenname).
-# Alle Werte gehen als JSON (json_escape) in die Skripte, damit kein Name den Skriptblock verlassen kann.
+# Alle Werte gehen als JSON (json_escape) in die Skripte, damit kein Name den Skriptblock verlassen kann; die Beschriftung
+# zusätzlich als Highcharts-Text (McTools.chart_text, kein Markup und kein Link aus dem Namen).
 assignees = @statusesByAssigneds.group_by(&:assigned_to_id).map do |assigned_to_id, rows|
   label = if assigned_to_id.nil?
     t(:hr_unassigned_issue_label)
   else
     rows[0].assigned_first_name.length > 0 ? rows[0].assigned_first_name : rows[0].assigned_last_name
   end
-  { label: label, total: rows.map { |a| a.totalassignedbystatuses.to_i }.sum, user_id: assigned_to_id.to_i }
+  { label: McTools.chart_text(label), total: rows.map { |a| a.totalassignedbystatuses.to_i }.sum, user_id: assigned_to_id.to_i }
 end
 %>
 <!--

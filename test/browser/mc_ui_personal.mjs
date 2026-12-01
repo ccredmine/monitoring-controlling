@@ -136,15 +136,15 @@ test('F19 F20 - Q01: Vorname (30 Zeichen) und Gruppenname mit Skriptende werden 
   // Reihenfolge der Abfrage: Gruppe (Vorname leer) vor dem Nutzer
   const namen = [GRUPPE, VORNAME];
   const saeulen = await s.chart('containerColumnBar');
-  assert.deepEqual(saeulen.categories, namen);
-  assert.deepEqual(stapel.categories, namen);
+  assert.deepEqual(saeulen.categories, namen.map(chartText));
+  assert.deepEqual(stapel.categories, namen.map(chartText));
   assert.deepEqual(saeulen.series[0].points.map((p) => p.y), [1, 2]);
-  // Highcharts 2.2.5 wertet <...> in Achsenbeschriftungen als Auszeichnung aus und lässt unbekannte Tags weg: die
-  // Beschriftung bleibt hier leer (Darstellung der Bibliothek, kein Skript); die Kategorien selbst sind der Name als Text.
+  // Gezeichnet erscheinen die Namen unverändert als Text (Highcharts bekommt "<" und ">" als &lt; und &gt;, McTools.chart_text)
   for (const id of ['containerColumnBar', 'containerStackedBar']) {
-    const texte = await svgTexts(page, `#${id}`);
-    for (const t of namen) assert.ok(!texte.some((x) => x.includes('onerror') || x.includes('onload')), `Angriffstext als Beschriftung in ${id}: ${texte.join(' | ')}`);
+    const texte = gezeichnet(await svgTexts(page, `#${id}`));
+    for (const t of namen) assert.ok(texte.includes(t), `Beschriftung "${t}" fehlt in ${id}: ${texte.join(' | ')}`);
   }
+  assert.equal(gezeichnet([await s.hoverPoint('containerColumnBar', 0, 1)])[0], `${VORNAME}task(s): 2`);
   // Nichts wurde eingeschleust oder ausgeführt
   assert.equal(s.dialogs.length, 0, `Dialog geöffnet: ${JSON.stringify(s.dialogs)}`);
   assert.equal(await page.locator('svg[onload], img[onerror]').count(), 0, 'kein eingeschleustes Element');
