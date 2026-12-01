@@ -306,10 +306,12 @@ class McTasksPageTest < McIntegrationTest
     assert_select 'a.thickbox[title=?]', 'Unmanageable(s): 3', text: 'Unmanageable(s): 3'
   end
 
-  def test_F13_tooltip_nenner_ist_nur_das_hauptprojekt
+  def test_F13_tooltip_nenner_ist_die_zahl_der_sichtbaren_tickets_des_baums
     get_tasks
-    # Ist-Verhalten (Q14): "task(s) of <Tickets des Hauptprojekts>" = 6 (hier zufällig gleich der Zahl der Manageable-Tickets des Baums)
-    assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+6;")
+    # Q06 (löst Q14): "task(s) of <sichtbare Tickets im Teilbaum>" = 9; vorher die Tickets des Hauptprojekts (6, "30 task(s) of 2")
+    assert_equal 9, mc_assign(:totalIssues)
+    assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+9;")
+    assert_not_includes mc_squash, mc_squash("' task(s) of '+6;")
   end
 
   def test_F13_unmanageable_liste_verweist_auf_tickets

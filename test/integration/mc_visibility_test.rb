@@ -94,6 +94,21 @@ class McVisibilityTest < McIntegrationTest
     %w[V1 V2 V3 W1 W2].each { |name| assert_not_includes response.body, "[mc] #{name}" }
   end
 
+  def test_F13_F14_tooltip_nenner_zaehlen_nur_sichtbare_tickets_des_ganzen_baums
+    # Q06 (löst Q14): Nenner der "Manageable Tasks" = sichtbare Tickets im Teilbaum (nicht @project.issues.count, das auch private
+    # Tickets des Hauptprojekts und nicht die des Unterprojekts zählte); Nenner der "Overdue Tasks" = sichtbare Manageable-Tickets
+    {
+      @mc_admin => [6, 4], # V1 V2 V3 V4 + W1 W2: 6 Tickets, 4 mit Fälligkeit (V1 V2 V3 W1)
+      @vis_all => [6, 4],
+      @vis_default => [4, 3], # ohne die privaten V3 und W2
+      @vis_own => [1, 0]
+    }.each do |user, (total, manageable)|
+      get_page(:tasks, user)
+      assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+#{total};"), user.login
+      assert_includes mc_squash, mc_squash("Highcharts.numberFormat(this.y,0)+ ' task(s) of '+#{manageable}+' Manageable(s)';"), user.login
+    end
+  end
+
   def test_F15_F21_projekt_in_dem_der_benutzer_kein_ticket_sieht_zeigt_den_hinweis
     # nur eigene Tickets: in @vis_sub ist kein Ticket sichtbar (W1 und W2 gehören anderen)
     get_page(:tasks, @vis_own, @vis_sub)

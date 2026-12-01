@@ -159,7 +159,7 @@ test('F12 - Gestapelte Säulen je Tracker: "To be delivered" rot 2/3, "Delivered
   assert.equal(await s.hoverPoint('categoryStackedColumn', 0, 1), 'To be delivered: 3 (100%)');
 }, { allowPageErrors: FEHLER });
 
-test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (ohne), Tooltip "of 6" (Q14), Seitenhinweise und Dialog mit M4 und S2', async (s) => {
+test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (ohne), Tooltip "of 8" (Q06 löst Q14), Seitenhinweise und Dialog mit M4 und S2', async (s) => {
   const { page } = s;
   await aufgabenSeite(s);
   assert.equal((await page.locator('.double_charts h2').nth(1).innerText()).trim(), 'Tasks Management');
@@ -170,10 +170,10 @@ test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (o
   assert.deepEqual(c.series[0].points.map((p) => [p.name, p.y]), [['Manageable(s)', 6], ['Unmanageable(s)', 2]]);
   const texte = await svgTexts(page, '#managementissues');
   for (const t of ['75.00 %', '25.00 %', 'Manageable(s)', 'Unmanageable(s)']) assert.ok(texte.includes(t), `Text ${t}`);
-  // Q14: die "6" im Tooltip ist die Zahl der Manageable des eigenen Projekts (ohne Unterprojekt: hier gleich 6 = Gesamtzahl der mit Fälligkeit)
-  assert.equal(await s.hoverPoint('managementissues', 0, 1), 'Unmanageable(s): 2 task(s) of 6');
+  // Q06 (löst Q14): der Nenner im Tooltip ist die Zahl der sichtbaren Tickets im ganzen Teilbaum (6 + 2 = 8); vorher 6 (nur Hauptprojekt)
+  assert.equal(await s.hoverPoint('managementissues', 0, 1), 'Unmanageable(s): 2 task(s) of 8');
   await page.mouse.move(2, 2);
-  assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 6 task(s) of 6');
+  assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 6 task(s) of 8');
   const hinweise = (await page.locator('.mini_note').first().innerText()).replace(/\s+/g, ' ').trim();
   assert.equal(hinweise, 'Manageable(s): 6 Tasks with due date. Unmanageable(s): 2 Tasks without due date.');
 
@@ -206,6 +206,30 @@ test('F13 - Management-Torte: 6 manageable (mit Fälligkeit) / 2 unmanageable (o
   await page.locator('#TB_window').waitFor();
   await Promise.all([page.waitForURL(/\/issues\/\d+$/), page.locator('#TB_ajaxContent a').first().click()]);
   assert.match(await page.locator('#content').innerText(), /\[mc-ui\] M4/);
+}, { allowPageErrors: FEHLER });
+
+test('F13 F14 - Q06: Tooltip-Nenner zählen nur sichtbare Tickets (Rolle ohne private Tickets sieht 3 von 5 im Teilbaum, Hauptprojekt allein hat 2 Tickets)', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s, 'mc-ui-privat');
+  assert.equal((await page.locator('.central_charts h2').first().innerText()).trim(), 'Tasks by Statuses - 3 task(s), 0 overdue(s)');
+  // sichtbar: PR1 (T+1), PS1 (T+3) mit Fälligkeit, PS2 ohne; PR2 und PS3 sind privat
+  assert.deepEqual((await s.chart('managementissues')).series[0].points.map((p) => [p.name, p.y]), [['Manageable(s)', 2], ['Unmanageable(s)', 1]]);
+  assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 2 task(s) of 3');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('managementissues', 0, 1), 'Unmanageable(s): 1 task(s) of 3');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('delayedissues', 0, 2), 'To be delivered: 2 task(s) of 2 Manageable(s)');
+  assert.ok(!(await page.content()).includes('[mc-ui] PR2'), 'privates Ticket nicht im HTML');
+  assert.ok(!(await page.content()).includes('[mc-ui] PS3'), 'privates Ticket nicht im HTML');
+}, { user: 'entwickler', allowPageErrors: FEHLER });
+
+test('F13 F14 - Q06: Manager sieht alle fünf Tickets des Teilbaums, Nenner 5 (Hauptprojekt allein hat 2)', async (s) => {
+  const { page } = s;
+  await aufgabenSeite(s, 'mc-ui-privat');
+  assert.equal((await page.locator('.central_charts h2').first().innerText()).trim(), 'Tasks by Statuses - 5 task(s), 0 overdue(s)');
+  assert.equal(await s.hoverPoint('managementissues', 0, 0), 'Manageable(s): 4 task(s) of 5');
+  await page.mouse.move(2, 2);
+  assert.equal(await s.hoverPoint('delayedissues', 0, 2), 'To be delivered: 4 task(s) of 4 Manageable(s)');
 }, { allowPageErrors: FEHLER });
 
 test('F14 - Überfällig-Torte: Delivered 1 / Overdue 2 / To be delivered 2, Prozent bezogen auf 5, Tooltip "of 6 Manageable(s)" (Q13, Q14), Dialog sortiert mit Verzug in Rot', async (s) => {

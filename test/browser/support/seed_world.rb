@@ -23,6 +23,9 @@
 #                    Nutzer mc_ui_xss (Vorname = Angriffstext, 30 Zeichen), Gruppe mit Skriptende im Gruppennamen,
 #                    Version mit Angriffstext als Namen; Tickets X1 (Nutzer, Version), X2 (Gruppe), X3 (Tracker mit Angriffstext, Nutzer)
 #                    (Q19) Projektname mit Link, Fettschrift, "&" und Rueckstrich; der Statusname wird im Test umbenannt
+#   mc-ui-privat     "[mc-ui] Privat"       Modul aktiv; Sichtbarkeit (Q06, Q14): Hauptprojekt mit einem oeffentlichen Ticket PR1 (T+1) und einem
+#                    privaten PR2 (T+2); Unterprojekt mc-ui-privat-sub mit PS1 (T+3), PS2 (ohne Faelligkeit) und privatem PS3 (T+4).
+#                    manager sieht alle 5, entwickler (Rolle "[mc-ui] Tasks ohne Private", nur nicht private Tickets) 3 (PR1, PS1, PS2).
 #   T = heute
 #   mc-ui:     M1 Typ1 offen T-5 4.0h Anna vA | M2 Typ2 offen T+3 6.0h Anna vA | M3 Typ1 geschlossen T-10 2.0h Berta
 #              M4 Typ2 "In Bearbeitung"(zweiter offener Status) ohne Faelligkeit, nicht zugewiesen
@@ -63,10 +66,10 @@ prio = IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.acti
 
 MC_PERMS = %i[view_home_monitoring_controlling view_mc_time_mgmt_project view_mc_human_resource_mgmt_project].freeze
 
-def mc_role(name, perms)
+def mc_role(name, perms, issues_visibility: 'all')
   role = Role.find_by(name: name) || Role.new(name: name)
   role.permissions = perms
-  role.issues_visibility = 'all'
+  role.issues_visibility = issues_visibility
   role.users_visibility = 'all'
   role.assignable = true
   role.save!
@@ -76,6 +79,7 @@ end
 full = mc_role('[mc-ui] voll', MC_PERMS + %i[view_issues view_time_entries edit_project])
 only_tasks = mc_role('[mc-ui] nur Tasks', %i[view_home_monitoring_controlling view_issues])
 member = mc_role('[mc-ui] Mitglied', %i[view_issues])
+ohne_private = mc_role('[mc-ui] Tasks ohne Private', %i[view_home_monitoring_controlling view_issues], issues_visibility: 'default')
 
 def mc_user(login, first, last)
   user = User.find_by(login: login)
@@ -127,7 +131,9 @@ eltern = mc_project('[mc-ui] Eltern', 'mc-ui-eltern', modules: mc_modules, track
 kind = mc_project('[mc-ui] Kind', 'mc-ui-kind', modules: mc_modules, parent: eltern, trackers: [tr1, tr2])
 modul = mc_project('[mc-ui] Modul', 'mc-ui-modul', modules: base_modules, trackers: [tr1, tr2])
 xss = mc_project(XSS_PROJEKT, 'mc-ui-xss', modules: mc_modules, trackers: [tr1, tr2, xss_tracker])
-projects = [main, sub, leer, undat, eltern, kind, modul, xss]
+privat = mc_project('[mc-ui] Privat', 'mc-ui-privat', modules: mc_modules, trackers: [tr1, tr2])
+privat_sub = mc_project('[mc-ui] Privat Unter', 'mc-ui-privat-sub', modules: mc_modules, parent: privat, trackers: [tr1, tr2])
+projects = [main, sub, leer, undat, eltern, kind, modul, xss, privat, privat_sub]
 # Redmine sortiert Projekte gleicher Ebene nach Namen und verschiebt beim Anlegen die Werte lft/rgt der anderen;
 # die zuvor angelegten Objekte sind danach veraltet (Version-Pruefung: "undefined method lft for nil")
 projects.each(&:reload)
@@ -155,6 +161,7 @@ manager = User.find_by!(login: 'manager')
 entwickler = User.find_by!(login: 'entwickler')
 projects.each { |p| mc_member(manager, p, full) }
 mc_member(entwickler, main, only_tasks)
+[privat, privat_sub].each { |p| mc_member(entwickler, p, ohne_private) }
 [main, sub, undat, kind].each { |p| mc_member(anna, p, member) }
 [main, sub, undat].each { |p| mc_member(berta, p, member) }
 mc_member(xss_user, xss, member)
@@ -176,13 +183,14 @@ Version.where(id: vx.id).update_all(effective_date: today + 15)
 Version.where(id: va.id).update_all(effective_date: today + 10)
 Version.where(id: vb.id).update_all(effective_date: today + 20)
 
-def mc_issue(project, name, tracker, status, author:, due: nil, est: nil, assignee: nil, version: nil, parent: nil)
+def mc_issue(project, name, tracker, status, author:, due: nil, est: nil, assignee: nil, version: nil, parent: nil, private: false)
   today = Date.today
   issue = Issue.new(project: project, subject: "[mc-ui] #{name}", tracker: tracker, author: author,
                     priority: IssuePriority.active.sorted.to_a.find(&:is_default) || IssuePriority.active.first)
   issue.status = IssueStatus.sorted.to_a.find { |s| !s.is_closed? }
   issue.assigned_to = assignee
   issue.fixed_version = version
+  issue.is_private = private
   issue.parent_issue_id = parent.id if parent
   issue.save!
   # Werte direkt setzen, damit Redmines Ableitung vom Elternticket sie nicht ueberschreibt
@@ -204,6 +212,11 @@ mc_issue(kind, 'K1', tr1, st_new, author: admin, due: 4, est: 2.0, assignee: ann
 mc_issue(xss, 'X1', tr1, st_new, author: admin, due: -3, est: 2.0, assignee: xss_user, version: vx)
 mc_issue(xss, 'X2', tr1, st_new, author: admin, due: 5, est: 1.0, assignee: xss_group)
 mc_issue(xss, 'X3', xss_tracker, st_new, author: admin, due: 6, est: 1.0, assignee: xss_user)
+mc_issue(privat, 'PR1', tr1, st_new, author: admin, due: 1)
+mc_issue(privat, 'PR2', tr1, st_new, author: admin, due: 2, private: true)
+mc_issue(privat_sub, 'PS1', tr1, st_new, author: admin, due: 3)
+mc_issue(privat_sub, 'PS2', tr2, st_new, author: admin)
+mc_issue(privat_sub, 'PS3', tr1, st_new, author: admin, due: 4, private: true)
 
 def mc_time(project, issue, hours, days, user)
   TimeEntry.create!(project: project, issue: issue, user: user, hours: hours, spent_on: Date.today + days,
