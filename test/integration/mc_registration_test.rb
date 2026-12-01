@@ -27,13 +27,21 @@ class McRegistrationTest < McIntegrationTest
     assert_includes plugin.description, 'This plugin is a graphic tool to Monitoring and Controlling projects on redmine.'
   end
 
-  def test_F01_kein_settings_kein_requires_redmine
+  def test_F01_kein_settings
     plugin = Redmine::Plugin.find(:redmine_monitoring_controlling)
     assert_nil plugin.settings
     assert_not plugin.configurable?
+  end
+
+  def test_F01_requires_redmine_6_1_0_und_plugin_laedt_ohne_fehler
+    # Q29: init.rb verlangt Redmine 6.1.0 oder neuer; das Plugin ist geladen (sonst wäre PluginRequirementError aufgetreten)
     init = File.read(File.expand_path('../../init.rb', __dir__))
-    # Ist-Verhalten (Q29): init.rb ruft kein requires_redmine auf
-    assert_no_match(/requires_redmine/, init)
+    assert_match(/^\s+requires_redmine version_or_higher: '6\.1\.0'$/, init)
+    assert Redmine::Plugin.registered_plugins.key?(:redmine_monitoring_controlling)
+    plugin = Redmine::Plugin.find(:redmine_monitoring_controlling)
+    assert plugin.requires_redmine(version_or_higher: '6.1.0')
+    assert_raises(Redmine::PluginRequirementError) { plugin.requires_redmine(version_or_higher: '99.0.0') }
+    assert_operator(Redmine::VERSION.to_a <=> [6, 1, 0], :>=, 0)
   end
 
   def test_F01_pluginliste_zeigt_eintrag_ohne_konfigurieren
@@ -87,10 +95,27 @@ class McRegistrationTest < McIntegrationTest
       assert perm, "Recht #{name} fehlt"
       assert_equal :monitoring_controlling_project, perm.project_module
       assert_equal [action], perm.actions
-      # Ist-Verhalten (Q20): weder read noch public noch Mitgliedschaft verlangt
-      assert_not perm.read?
+      # Q20: read (gilt auch in geschlossenen Projekten), Mitgliedschaft verlangt (nicht für Nichtmitglied und Anonym), nicht public
+      assert perm.read?
+      assert perm.require_member?
       assert_not perm.public?
-      assert_nil perm.instance_variable_get(:@require)
+    end
+  end
+
+  def test_F03_rechte_erscheinen_nicht_in_den_rollen_nichtmitglied_und_anonym
+    # Q20: setable_permissions schliesst Rechte mit require: :member für die beiden eingebauten Rollen aus
+    names = [PERM_TASKS, PERM_TIME, PERM_HR]
+    mitglied = Role.find_by!(name: '[mc] Mitglied')
+    names.each do |name|
+      assert_includes mitglied.setable_permissions.map(&:name), name
+      assert_not_includes Role.non_member.setable_permissions.map(&:name), name
+      assert_not_includes Role.anonymous.setable_permissions.map(&:name), name
+    end
+    mc_login_admin
+    [Role.non_member, Role.anonymous].each do |role|
+      get "/roles/#{role.id}/edit"
+      assert_response :success
+      names.each { |name| assert_select "input#role_permissions_#{name}", 0, "Haken #{name} in #{role.name}" }
     end
   end
 

@@ -131,6 +131,37 @@ test('F03 - Rollenmaske: drei Rechte-Checkboxen im Block "Monitoring & Controlli
   }
 }, { user: 'admin' });
 
+test('F03 Q20 - Rollenmaske von "Non member" und "Anonymous": die drei Rechte werden nicht mehr angeboten (require: :member), andere Rechte schon', async (s) => {
+  const { page } = s;
+  for (const rolle of ['Non member', 'Anonymous']) {
+    await rolleOeffnen(page, rolle);
+    assert.ok(await page.locator('input[type=checkbox][name="role[permissions][]"][value="view_issues"]').count() >= 1, `${rolle}: Maske geladen`);
+    for (const [recht] of RECHTE) {
+      assert.equal(await page.locator(`input[type=checkbox][name="role[permissions][]"][value="${recht}"]`).count(), 0, `${rolle}: ${recht}`);
+    }
+    assert.equal(await page.locator('fieldset legend', { hasText: 'Monitoring & Controlling by Project' }).count(), 0, `${rolle}: kein Modulblock`);
+  }
+}, { user: 'admin' });
+
+test('F24 Q20 - geschlossenes Projekt: die drei Seiten bleiben erreichbar (read: true), vorher 403; nach dem Wiederöffnen unverändert', async (s) => {
+  const status = async (seite) => (await s.goto(s.path(seite, 'mc-ui-leer'))).status();
+  // "Schliessen" und "Wiederöffnen" liegen im Menü "Mehr" der Projektübersicht (Admin)
+  const schalten = async (klasse) => s.as('admin', async (a) => {
+    await a.goto('/projects/mc-ui-leer');
+    const link = a.page.locator(`.contextual a.${klasse}`).first();
+    if (!(await link.count())) return;
+    await a.page.locator('.contextual .drdn-trigger').first().click();
+    await Promise.all([a.page.waitForLoadState('domcontentloaded'), link.click()]);
+    await a.page.locator(`.contextual a.${klasse === 'icon-lock' ? 'icon-unlock' : 'icon-lock'}`).first().waitFor({ state: 'attached' });
+  });
+  s.cleanups.push(() => schalten('icon-unlock'));
+  for (const seite of SEITEN) assert.equal(await status(seite), 200, `${seite} im aktiven Projekt`);
+  await schalten('icon-lock');
+  for (const seite of SEITEN) assert.equal(await status(seite), 200, `${seite} im geschlossenen Projekt`);
+  await schalten('icon-unlock');
+  for (const seite of SEITEN) assert.equal(await status(seite), 200, `${seite} nach dem Wiederöffnen`);
+}, { user: 'manager', allowPageErrors: [HC13_FEHLER] });
+
 test('F03 F24 - Recht aktivieren wirkt auf genau eine Seite und wird zurückgestellt (Rolle "[mc-ui] nur Tasks")', async (s) => {
   const { page } = s;
   const status = async (seite) => (await s.goto(s.path(seite))).status();

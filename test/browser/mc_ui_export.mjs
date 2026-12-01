@@ -1,12 +1,11 @@
-// Browser-Tests F28 (Export- und Druckfunktion der Diagramme, Highcharts-Exportmodul).
-// Ist-Verhalten, auch wo fehlerhaft (Q21: der Export schickt das Diagramm per HTTP-POST an http://export.highcharts.com/;
-// Q26: Menütexte immer englisch). Das Testgerüst lässt fremde Hosts nicht durch: die Anfrage wird abgefangen (abgebrochen) und
-// hier nur aufgezeichnet. Voraussetzung: Testwelt aus support/seed_world.rb.
-import { test, run, assert, HC13_FEHLER } from './support/harness.mjs';
+// Browser-Tests F28 (Druckfunktion der Diagramme, Highcharts-Exportmodul auf den Druck gekürzt).
+// K7/Q21: Der Bild-Export (PNG/JPEG/PDF/SVG) ist entfernt, weil er das Diagramm per HTTP-POST an http://export.highcharts.com/
+// schickte. Es bleibt der Druckknopf (lokal im Browser, window.print()). Das Testgerüst bricht Anfragen an fremde Hosts ab und
+// wertet sie am Ende jedes Tests als Fehler; hier wird zusätzlich ausdrücklich aufgezeichnet, dass keine entsteht.
+// Q26: Knopf-Texte immer englisch. Voraussetzung: Testwelt aus support/seed_world.rb.
+import { test, run, assert, base } from './support/harness.mjs';
 import { localeValue } from './support/common.mjs';
 
-const ZIEL = /^http:\/\/export\.highcharts\.com\/$/;
-const MENUE = ['Download PNG image', 'Download JPEG image', 'Download PDF document', 'Download SVG vector image'];
 const GROSSE_DIAGRAMME = {
   tasks: ['containerColumn', 'categoryStackedColumn', 'container', 'managementissues', 'delayedissues', 'categoryPie'],
   time: ['containerSpentHours', 'containerSpentHoursByVersion'],
@@ -19,22 +18,19 @@ async function seite(s, name, ident = 'mc-ui') {
   await s.page.waitForTimeout(1500);  // Seite verschiebt sich, solange Diagramme noch laden
 }
 
-/** Zeichnet Anfragen an den Exportdienst auf (Methode, Adresse, Formularfelder). */
-function aufzeichnen(page) {
+/** Zeichnet jede Anfrage auf, die nicht an den Stapel selbst geht (Host ungleich dem der Seite). */
+function fremdeAnfragen(page, host) {
   const anfragen = [];
   page.on('request', (r) => {
-    if (!/export\.highcharts\.com/.test(r.url())) return;
-    const body = r.postData() || '';
-    const felder = {};
-    for (const m of body.matchAll(/name="([^"]+)"\r\n\r\n([\s\S]*?)\r\n--/g)) felder[m[1]] = m[2];
-    anfragen.push({ methode: r.method(), url: r.url(), navigation: r.isNavigationRequest(), typ: r.headers()['content-type'] || '', felder });
+    const u = new URL(r.url());
+    if (u.host !== host && !['data:', 'blob:', 'about:'].includes(u.protocol)) anfragen.push(`${r.method()} ${r.url()}`);
   });
   return anfragen;
 }
 
 const menues = (page) => page.evaluate(() => [...document.querySelectorAll('.highcharts-export-menu')].map((m) => ({ anzeige: m.style.display, punkte: [...m.firstElementChild.children].map((x) => x.textContent) })));
 
-test('F28 - Export- und Druckknopf an allen großen Diagrammen der drei Seiten (je einer), nicht am Fortschrittsbalken; Knopf-Texte englisch', async (s) => {
+test('F28 - Druckknopf an allen großen Diagrammen der drei Seiten (je einer), kein Exportknopf, nicht am Fortschrittsbalken; Knopf-Text englisch', async (s) => {
   const { page } = s;
   for (const [name, ids] of Object.entries(GROSSE_DIAGRAMME)) {
     await seite(s, name);
@@ -44,7 +40,7 @@ test('F28 - Export- und Druckknopf an allen großen Diagrammen der drei Seiten (
         const titel = (sel) => [...c.container.querySelectorAll(sel)].map((e) => e.querySelector('title') && e.querySelector('title').textContent);
         return { export: titel('#exportButton'), druck: titel('#printButton') };
       }, id);
-      assert.deepEqual(knoepfe.export, ['Export to raster or vector image'], `Exportknopf an ${id} (${name})`);
+      assert.deepEqual(knoepfe.export, [], `kein Exportknopf an ${id} (${name})`);
       assert.deepEqual(knoepfe.druck, ['Print the chart'], `Druckknopf an ${id} (${name})`);
     }
     const balken = await page.evaluate(() => document.querySelector('#progressbar').querySelectorAll('#exportButton, #printButton').length);
@@ -52,84 +48,46 @@ test('F28 - Export- und Druckknopf an allen großen Diagrammen der drei Seiten (
   }
 });
 
-test('F28 - Exportmenü: Klick auf den Exportknopf zeigt vier Einträge (PNG, JPEG, PDF, SVG; kein "Print chart"), Klick daneben schließt es', async (s) => {
+test('F28 Q21 - kein Exportpfad mehr: kein Menü, keine Download-Einträge, keine Export-Methoden und keine Export-Adresse in den Diagrammoptionen', async (s) => {
   const { page } = s;
   await seite(s, 'tasks');
-  assert.deepEqual(await menues(page), [], 'Menü wird erst beim Klick gebaut');
-  const p = await s.exportButtonPos('categoryPie', 'exportButton');
-  await page.mouse.click(p.x, p.y);
-  await s.eventually(async () => {
-    const m = await menues(page);
-    assert.equal(m.length, 1);
-    assert.equal(m[0].anzeige, 'block');
+  assert.deepEqual(await menues(page), [], 'kein Exportmenü');
+  const zustand = await page.evaluate(() => {
+    const c = window.__mcCharts.find((x) => (x.options.chart.renderTo.id || x.options.chart.renderTo) === 'categoryPie');
+    const o = window.Highcharts.getOptions();
+    return {
+      methoden: [typeof c.exportChart, typeof c.getSVG, typeof c.print],
+      url: [o.exporting.url, c.options.exporting.url],
+      knoepfe: Object.keys(c.options.exporting.buttons),
+      texte: ['downloadPNG', 'downloadJPEG', 'downloadPDF', 'downloadSVG', 'exportButtonTitle'].map((k) => o.lang[k]),
+      seite: document.documentElement.outerHTML.includes('export.highcharts.com'),
+    };
   });
-  const [menue] = await menues(page);
-  // Ist: der Druck ist ein eigener Knopf, kein Menüeintrag
-  assert.deepEqual(menue.punkte.join('|'), MENUE.join('|'));
-  assert.ok(!menue.punkte.some((t) => /print/i.test(t)), 'kein Druckeintrag im Menü');
-  assert.equal(await page.locator('.highcharts-export-menu >> text=Download PNG image').count(), 1);
-  // Klick daneben (Highcharts schließt das Menü beim Verlassen und bei einem Klick außerhalb; bei langsamer Maschine wiederholen)
-  await s.eventually(async () => {
-    await page.mouse.move(5, 380, { steps: 5 });
-    await page.mouse.click(5, 400);
-    await page.waitForTimeout(700);
-    assert.equal((await menues(page))[0].anzeige, 'none');
-  });
-  // Die Exportknöpfe der anderen Diagramme öffnen jeweils ihr eigenes Menü (eigener Container)
-  const q = await s.exportButtonPos('managementissues', 'exportButton');
-  await page.mouse.click(q.x, q.y);
-  await s.eventually(async () => {
-    const offene = await page.evaluate(() => [...document.querySelectorAll('.highcharts-export-menu')].filter((m) => m.style.display === 'block').map((m) => m.closest('#managementissues') !== null));
-    assert.deepEqual(offene, [true]);
-  });
-});
-
-for (const [name, typ, ausgabe] of [['PNG', 'image/png', 'Download PNG image'], ['JPEG', 'image/jpeg', 'Download JPEG image'], ['PDF', 'application/pdf', 'Download PDF document'], ['SVG', 'image/svg+xml', 'Download SVG vector image']]) {
-  test(`F28 - ${name}-Export (Q21): Klick auf "${ausgabe}" sendet das Diagramm als POST (multipart) an http://export.highcharts.com/ (hier abgefangen)`, async (s) => {
-    const { page } = s;
-    s.expectBlocked(/export\.highcharts\.com/);
-    const anfragen = aufzeichnen(page);
-    await seite(s, 'tasks');
-    const p = await s.exportButtonPos('categoryPie', 'exportButton');
-    await page.mouse.click(p.x, p.y);
-    await page.locator('.highcharts-export-menu >> text=' + ausgabe).click();
-    await s.eventually(async () => { assert.equal(anfragen.length, 1, 'genau eine Anfrage an den Exportdienst'); }, { timeout: 15000 });
-    const a = anfragen[0];
-    assert.equal(a.methode, 'POST');
-    assert.match(a.url, ZIEL, 'unverschlüsselt (http) an einen fremden Host');
-    assert.equal(a.navigation, true, 'Formularversand als Seitenwechsel des Fensters');
-    assert.match(a.typ, /^multipart\/form-data; boundary=/);
-    assert.equal(a.felder.type, typ);
-    assert.equal(a.felder.filename, 'chart');
-    assert.equal(a.felder.width, '800');
-    // Der Inhalt des Diagramms (SVG mit Projektname und Daten) verlässt die Seite
-    assert.match(a.felder.svg, /^<svg /);
-    assert.ok(a.felder.svg.includes('[mc-ui] Hauptprojekt'), 'Projektname im SVG');
-    assert.ok(a.felder.svg.includes('>Fehler<') && a.felder.svg.includes('>: 62.50 %<'), 'Beschriftung im SVG');
-    assert.deepEqual(s.blocked.filter((u) => ZIEL.test(u)).length >= 1, true, 'vom Testgerüst blockiert');
-  });
-}
-
-test('F28 - Export auch auf der Zeit- und Personal-Seite (PNG): Anfrage mit dem jeweiligen Diagramm an export.highcharts.com (Q21)', async (s) => {
-  const { page } = s;
-  s.expectBlocked(/export\.highcharts\.com/);
-  for (const [name, id, enthaelt] of [['time', 'containerSpentHours', 'Due hours and Spent hours'], ['hr', 'containerColumnBar', 'Issues by Assignee']]) {
-    const anfragen = aufzeichnen(page);
-    await seite(s, name);
-    const p = await s.exportButtonPos(id, 'exportButton');
-    await page.mouse.click(p.x, p.y);
-    await page.locator(`#${id} .highcharts-export-menu >> text=Download PNG image`).click();
-    await s.eventually(async () => { assert.equal(anfragen.length, 1); }, { timeout: 15000 });
-    assert.equal(anfragen[0].methode, 'POST');
-    assert.match(anfragen[0].url, ZIEL);
-    assert.equal(anfragen[0].felder.type, 'image/png');
-    assert.ok(anfragen[0].felder.svg.includes(enthaelt), `SVG von ${id} enthält "${enthaelt}"`);
-    // Das Formular ersetzt die Seite (Q21); erst den Seitenwechsel abwarten, sonst unterbricht er das nächste Öffnen
-    await page.waitForURL(/^chrome-error:/, { timeout: 15000 }).catch(() => {});
+  assert.deepEqual(zustand.methoden, ['undefined', 'undefined', 'function']);
+  assert.deepEqual(zustand.url, [undefined, undefined]);
+  assert.deepEqual(zustand.knoepfe, ['printButton']);
+  assert.deepEqual(zustand.texte, [undefined, undefined, undefined, undefined, undefined]);
+  assert.equal(zustand.seite, false);
+  for (const text of ['Download PNG image', 'Download JPEG image', 'Download PDF document', 'Download SVG vector image']) {
+    assert.equal(await page.locator('text=' + text).count(), 0, text);
   }
 });
 
-test('F28 - Druckknopf: ruft window.print() genau einmal auf (hier ersetzt), das Diagramm bleibt danach erhalten; Menü des Exportknopfs bleibt zu', async (s) => {
+test('F28 Q21 - auf allen drei Seiten (auch beim Druck) geht keine Anfrage an einen fremden Host, schon gar nicht an export.highcharts.com', async (s) => {
+  const { page } = s;
+  const fremde = fremdeAnfragen(page, base.host);
+  for (const [name, id] of [['tasks', 'categoryPie'], ['time', 'containerSpentHours'], ['hr', 'containerColumnBar']]) {
+    await seite(s, name);
+    await page.evaluate(() => { window.print = () => {}; });
+    const p = await s.exportButtonPos(id, 'printButton');
+    await page.mouse.click(p.x, p.y);
+    await page.waitForTimeout(1500);
+  }
+  assert.deepEqual(fremde, [], 'keine Anfrage an fremde Hosts');
+  assert.deepEqual(s.blocked, [], 'vom Testgerüst nichts abzufangen');
+});
+
+test('F28 - Druckknopf: ruft window.print() genau einmal auf (hier ersetzt), das Diagramm bleibt danach erhalten; es öffnet sich kein Menü', async (s) => {
   const { page } = s;
   await seite(s, 'tasks');
   await page.evaluate(() => { window.__druck = 0; window.print = () => { window.__druck++; }; });
@@ -145,17 +103,13 @@ test('F28 - Druckknopf: ruft window.print() genau einmal auf (hier ersetzt), das
   assert.equal(await page.evaluate(() => window.__mcCharts.length), 7);
 });
 
-test('F28 F27 - Export- und Drucktexte bleiben in jeder Sprache englisch (Q26): Redmine-Sprache de, Menü weiter "Download PNG image"', async (s) => {
+test('F28 F27 - Drucktext bleibt in jeder Sprache englisch (Q26): Redmine-Sprache de, Knopf-Text weiter "Print the chart"', async (s) => {
   const { page } = s;
   await s.setLanguage('manager', 'de');
   await seite(s, 'tasks');
   assert.equal((await page.locator('nav#menu ul li a').first().innerText()).trim(), localeValue('de', 'mc_tasksmgmt_menu_label'), 'Plugin-Menü ist deutsch');
-  const p = await s.exportButtonPos('categoryPie', 'exportButton');
-  await page.mouse.click(p.x, p.y);
-  await s.eventually(async () => { assert.equal((await menues(page)).length, 1); });
-  assert.deepEqual((await menues(page))[0].punkte, MENUE);
   const titel = await page.evaluate(() => [...document.querySelectorAll('#categoryPie #exportButton title, #categoryPie #printButton title')].map((t) => t.textContent));
-  assert.deepEqual(titel, ['Export to raster or vector image', 'Print the chart']);
+  assert.deepEqual(titel, ['Print the chart']);
 });
 
 run();

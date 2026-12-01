@@ -40,27 +40,29 @@ class McTimePageTest < McIntegrationTest
 
   def test_F16_x_achse_jedes_faelligkeitsdatum_ohne_unterticket_aufsteigend
     get_time
-    # Q02: M3 T-10, M1 T-5, S1 T-2, M2 T+3, M5 T+7 (H1, CL1 und NM1 liegen in Projekten ohne Zugriff); M6 (T+6) hat ein Elternticket
-    assert_equal [-10, -5, -2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
+    # Q02/Q20: M3 T-10, M1 T-5, S1 T-2, CL1 T+2 (geschlossenes Projekt zählt seit Q20), M2 T+3, M5 T+7
+    # (H1 und NM1 liegen in Projekten ohne Zugriff); M6 (T+6) hat ein Elternticket
+    assert_equal [-10, -5, -2, 2, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
   end
 
   def test_F16_unterticket_ist_nicht_in_der_zeitachse
     get_time
     # Ist-Verhalten (Q12): Tickets mit Elternticket werden ausgefiltert, M6 (T+6, 5 Std.) fehlt
     assert_not_includes categories_of('containerSpentHours'), day(6)
-    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    assert_equal [2.0, 6.0, 9.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_geplant_kumuliert_bis_zum_datum
     get_time
-    # 2 (M3), +4 (M1), +3 (S1), +6 (M2), +1 (M5)
-    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    # 2 (M3), +4 (M1), +3 (S1), +0 (CL1, ohne Schätzung), +6 (M2), +1 (M5)
+    assert_equal [2.0, 6.0, 9.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
   end
 
   def test_F16_reihe_gebucht_summe_aller_buchungen_bis_zum_datum
     get_time
-    # Buchungen (Q02: ohne die 4.0 aus mc-hidden): -8: 2.0, -6: 3.0, -4: 1.5, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5
-    assert_equal [0.0, 5.0, 7.5, 10.5, 10.5], mc_series('Executed').first
+    # Buchungen (Q02: ohne die 4.0 aus mc-hidden): -8: 2.0, -6: 3.0, -4: 1.5, -2: 1.0 (Projekt), -1: 2.5, 0: 0.5;
+    # Stand an den Fälligkeitstagen -10, -5, -2, +2 (CL1), +3, +7
+    assert_equal [0.0, 5.0, 7.5, 10.5, 10.5, 10.5], mc_series('Executed').first
   end
 
   def test_F16_kreis_einsatz_nimmt_letzten_wert
@@ -76,7 +78,7 @@ class McTimePageTest < McIntegrationTest
     get_time
     format = mc_de(:default_date_format)
     assert_not_equal FORMAT, format
-    assert_equal [-10, -5, -2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
+    assert_equal [-10, -5, -2, 2, 3, 7].map { |d| day(d, format) }, categories_of('containerSpentHours')
     assert_select 'div.central_charts h2', text: mc_de(:time_mgmt_label_title)
   end
 

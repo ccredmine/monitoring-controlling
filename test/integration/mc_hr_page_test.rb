@@ -36,8 +36,8 @@ class McHrPageTest < McIntegrationTest
   def test_F19_eine_saeule_je_bearbeiter_unzugewiesene_zuerst
     get_hr
     assert_equal %w[unassigned Anna Berta], categories_of('containerColumnBar')
-    # Q02: unzugewiesen: M4 S2 SS1 = 3, Anna: M1 M2 M6 = 3, Berta: M3 M5 S1 = 3 (H1, AR1, CL1, NM1 liegen in Projekten ohne Zugriff)
-    expected = %(data: [{"y":3,"user_id":0},{"y":3,"user_id":#{@anna.id}},{"y":3,"user_id":#{@berta.id}}])
+    # Q02/Q20: unzugewiesen: M4 S2 SS1 CL1 = 4, Anna: M1 M2 M6 = 3, Berta: M3 M5 S1 = 3 (H1, AR1, NM1 liegen in Projekten ohne Zugriff)
+    expected = %(data: [{"y":4,"user_id":0},{"y":3,"user_id":#{@anna.id}},{"y":3,"user_id":#{@berta.id}}])
     assert_includes mc_squash, mc_squash(expected)
   end
 
@@ -127,7 +127,7 @@ class McHrPageTest < McIntegrationTest
     get_hr
     ids = [0, @anna.id, @berta.id]
     counts = {
-      'New' => [1, 3, 1], 'Assigned' => [1, 0, 0], 'Resolved' => [0, 0, 0],
+      'New' => [2, 3, 1], 'Assigned' => [1, 0, 0], 'Resolved' => [0, 0, 0],
       'Feedback' => [0, 0, 0], 'Closed' => [1, 0, 2], 'Rejected' => [0, 0, 0]
     }
     block = response.body[%r{renderTo: 'containerStackedBar'.*?</script>}m]

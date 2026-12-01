@@ -6,7 +6,7 @@
 //
 // - Nur gegen die lokale Testumgebung (127.0.0.1/localhost); jede andere Adresse bricht den Lauf ab,
 //   Anfragen des Browsers an fremde Hosts werden abgebrochen (route abort), mitgeschrieben (t.blocked) und am Ende als
-//   Fehler gemeldet, ausser der Test erklaert sie ausdruecklich (t.expectBlocked, z. B. F28: Export-Server).
+//   Fehler gemeldet, ausser der Test erklaert sie ausdruecklich (t.expectBlocked).
 // - Playwright (Paket "playwright") kommt aus <tools>/node_modules; "@playwright/test" ist nicht installiert,
 //   daher ein kleiner eigener Runner auf Basis von node:assert.
 // - Konto und Kennwort werden zur Laufzeit aus der Kontendatei (--accounts) gelesen, nur per Login-Name
