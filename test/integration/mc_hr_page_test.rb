@@ -14,7 +14,7 @@ class McHrPageTest < McIntegrationTest
   end
 
   def categories_of(container)
-    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[.*?\])/m, 1]
+    list = response.body[/renderTo: '#{container}'.*?categories:\s*(\[[^\n]*\])/m, 1]
     assert list, "Achse von #{container} nicht gefunden"
     JSON.parse(list)
   end
@@ -277,7 +277,7 @@ class McHrPageTest < McIntegrationTest
 
   def test_F19_F20_nur_tickets_nicht_sichtbarer_bearbeiter_zeigt_den_hinweis
     personal_world
-    nur_carla = mc_project('[mc] Nur Carla', 'mc-nur-carla')
+    nur_carla = mc_project('[mc] Nur Fremde', 'mc-nur-fremde')
     User.add_to_project(@anna, nur_carla, Role.find_by!(name: '[mc] Mitglied'))
     mc_issue(nur_carla, 'C1', TRACKER_BUG, STATUS_NEW).update_column(:assigned_to_id, @carla.id)
     viewer = role_user('mc_nurmitglieder', 'members_of_visible_projects')
