@@ -25,4 +25,13 @@ class McVersionTest < McUnitTest
     assert_match(/^title: ".+"$/, head)
     assert_equal RedmineMonitoringControlling::VERSION, head[/^version: "([^"]+)"$/, 1]
   end
+
+  def test_readme_nennt_dieselbe_version
+    readme = File.read(File.join(PLUGIN_DIR, 'README.md'))
+    assert_equal RedmineMonitoringControlling::VERSION, readme[/Version: `([^`]+)`/, 1]
+  end
+
+  def test_alte_readme_ist_ersetzt
+    assert_not File.exist?(File.join(PLUGIN_DIR, 'README.rdoc'))
+  end
 end
