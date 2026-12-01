@@ -2,7 +2,7 @@
 // Ist-Verhalten, auch wo fehlerhaft (Q03). Voraussetzung: Testwelt aus support/seed_world.rb. Fälligkeiten sind relativ zu heute (T):
 // Soll kumuliert an T-10, T-5, T-2, T+3, T+7 = 2, 6, 9, 15, 16; Ist kumuliert 0, 5, 7.5, 10.5, 10.5 (Zeitbuchungen T-8 .. T).
 import { test, run, assert, TOOLTIP_FEHLER, HC13_FEHLER } from './support/harness.mjs';
-import { svgTexts, serverToday, addDays, strftime, chartText, gezeichnet, XSS_PROJEKT } from './support/common.mjs';
+import { svgTexts, serverToday, addDays, strftime, chartText, gezeichnet, localeValue, XSS_PROJEKT } from './support/common.mjs';
 
 const FEHLER = [TOOLTIP_FEHLER, HC13_FEHLER];
 
@@ -132,6 +132,26 @@ test('F17 - Tooltip der Versions-Spline:Standard-Tooltip mit beiden Reihen je Ve
   await page.mouse.move(2, 2);
   assert.equal(await s.hoverPoint('containerSpentHoursByVersion', 1, 1), `[mc-ui] Version B  ${b}Estimated: 3Executed: 1.5`);
   assert.equal(await s.evalChart('containerSpentHoursByVersion', (ch) => !!ch.options.tooltip.formatter), false);
+}, { allowPageErrors: FEHLER });
+
+test('F16 F17 F18 - Q07: ohne das Recht view_time_entries zeigt die Zeit-Seite nur den Hinweis (keine Summen, keine Diagramme), mit dem Recht wieder die Diagramme', async (s) => {
+  const { page } = s;
+  const stelleZurueck = await s.setRolePermissions('[mc-ui] voll', { remove: ['view_time_entries'] });
+  await s.open('time');
+  await page.waitForTimeout(1500);
+  const hinweis = localeValue('en', 'time_mgmt_error_no_time_entries_permission_text');
+  assert.equal((await page.locator('#errorExplanation').innerText()).trim(), hinweis);
+  assert.equal(await page.locator('.central_charts h2').count(), 0);
+  assert.equal(await page.locator('#containerSpentHours, #containerSpentHoursByVersion').count(), 0);
+  assert.deepEqual((await s.charts()).map((x) => x.id), ['progressbar']);
+  const quelltext = await page.content();
+  assert.ok(!quelltext.includes('[mc-ui] Version A'), 'keine Versionsnamen im HTML');
+
+  await stelleZurueck();
+  await zeitSeite(s);
+  assert.equal(await page.locator('#errorExplanation').count(), 0);
+  assert.deepEqual((await s.chart('containerSpentHours')).series.slice(0, 2).map((r) => r.points.map((p) => p.y)),
+    [[2, 6, 9, 15, 16], [0, 5, 7.5, 10.5, 10.5]]);
 }, { allowPageErrors: FEHLER });
 
 test('F18 F16 - Projekte ohne Tickets (Leer) und ohne Fälligkeit (Undatiert): Hinweis "No issues with due date registered were found.", nur der Fortschrittsbalken', async (s) => {

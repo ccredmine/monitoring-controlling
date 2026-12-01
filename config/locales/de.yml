@@ -46,6 +46,7 @@ de:
     time_mgmt_hours_label: "Stunde(n)"
     time_mgmt_error_no_issues_found_text: "Keine Tickets gefunden."
     time_mgmt_error_no_issues_duedate_found_text: "Keine Tickets mit Abgabedatum gefunden."    
+    time_mgmt_error_no_time_entries_permission_text: "Sie dürfen in diesem Projekt keine Zeitbuchungen sehen, daher werden keine Stunden angezeigt."
     time_mgmt_version_label_title: "Versionen nach Stunden"
 
     # human resource management

@@ -6,8 +6,10 @@
 
 <%= render :partial => '/mc_menu/mcmenu' %>
 
-<div class="central_charts"> 
- <% if @issuesSpentHours.count > 0  %>	
+<div class="central_charts">
+ <% if @timeForbidden %>
+   <div id="errorExplanation"><%=t :time_mgmt_error_no_time_entries_permission_text %></div>
+ <% elsif @issuesSpentHours.count > 0  %>
 	  <h2><%=t :time_mgmt_label_title %></h2>
 	  <div id="containerSpentHours" class="central_chart"></div>
 	  <div id="containerSpentHoursByVersion" class="central_chart"></div>

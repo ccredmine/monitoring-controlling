@@ -30,7 +30,7 @@
 #   mc-ui-sub: S1 Typ1 offen T-2 3.0h Berta vB | S2 Typ1 geschlossen ohne Faelligkeit, nicht zugewiesen
 #   => 8 Tickets, 5 offen, 3 geschlossen, 2 ueberfaellig (M1, S1), 5 mit und 3 ohne Faelligkeit
 #   Zeitbuchungen (Stunden, Tag, Ticket): 2.0 T-8 M1 | 3.0 T-6 M3 | 1.5 T-4 S1 | 1.0 T-2 Projekt mc-ui | 2.5 T-1 M2 | 0.5 T M5
-# Mitglieder: manager mit Rolle "[mc-ui] voll" (alle drei Rechte, Tickets ansehen, Projekt bearbeiten) in allen mc-ui-Projekten;
+# Mitglieder: manager mit Rolle "[mc-ui] voll" (alle drei Rechte, Tickets und Zeitbuchungen ansehen, Projekt bearbeiten) in allen mc-ui-Projekten;
 #   entwickler mit "[mc-ui] nur Tasks" (nur das Tasks-Recht) in mc-ui; reporter und ohnerechte sind in keinem Projekt Mitglied.
 #   Bearbeiter der Tickets: die erfundenen Konten "Anna Alpha" (mc_ui_anna) und "Berta Beta" (mc_ui_berta),
 #   mit Zufallskennwort (niemand meldet sich damit an).
@@ -73,7 +73,7 @@ def mc_role(name, perms)
   role
 end
 
-full = mc_role('[mc-ui] voll', MC_PERMS + %i[view_issues edit_project])
+full = mc_role('[mc-ui] voll', MC_PERMS + %i[view_issues view_time_entries edit_project])
 only_tasks = mc_role('[mc-ui] nur Tasks', %i[view_home_monitoring_controlling view_issues])
 member = mc_role('[mc-ui] Mitglied', %i[view_issues])
 

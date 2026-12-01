@@ -61,7 +61,7 @@ class McSubprojectsTest < McIntegrationTest
     # Rolle in mc-sub nur mit dem Zeit-Recht: Aufgaben-Seite ohne mc-sub, Zeit-Seite mit
     actor = mc_actor(:all)
     Member.where(user_id: actor.id, project_id: @sub.id).destroy_all
-    zeit = Role.generate!(name: '[mc] nur Zeit', permissions: [PERM_TIME, :view_issues], issues_visibility: 'all')
+    zeit = Role.generate!(name: '[mc] nur Zeit', permissions: [PERM_TIME, :view_issues, :view_time_entries], issues_visibility: 'all')
     User.add_to_project(actor, @sub, zeit)
     mc_get(:tasks, user: actor)
     ids = mc_assign(:all_project_issues).map(&:id)

@@ -138,7 +138,7 @@ test('F03 F24 - Recht aktivieren wirkt auf genau eine Seite und wird zurückgest
   assert.equal(await status('time'), 403);
   assert.equal(await status('hr'), 403);
 
-  const stelleZurueck = await s.setRolePermissions('[mc-ui] nur Tasks', { add: ['view_mc_time_mgmt_project'] });
+  const stelleZurueck = await s.setRolePermissions('[mc-ui] nur Tasks', { add: ['view_mc_time_mgmt_project', 'view_time_entries'] }); // Q07: Diagramme der Zeit-Seite nur mit view_time_entries
   await eventually(async () => {
     assert.equal(await status('time'), 200);
   });

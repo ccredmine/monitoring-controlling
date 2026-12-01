@@ -2,7 +2,7 @@
 
 require File.expand_path('../test_helper', __dir__)
 
-# F27: Sprachen (8 Dateien mit je 41 Schlüsseln) und F28: Export-Schaltflächen (nur Ruby-Anteil).
+# F27: Sprachen (8 Dateien mit je 42 Schlüsseln) und F28: Export-Schaltflächen (nur Ruby-Anteil).
 # Browser-Anteil F27: Sprachwechsel in /my/account, Texte in Menü, Überschriften, Achsen, Tooltips.
 # Browser-Anteil F28: Exportmenü der Diagramme öffnen; Export an export.highcharts.com ist nicht auslösbar.
 class McLocalesTest < McIntegrationTest
@@ -19,10 +19,10 @@ class McLocalesTest < McIntegrationTest
 
   # Datei-Ebene --------------------------------------------------------------
 
-  def test_F27_acht_sprachdateien_mit_je_41_schluesseln
+  def test_F27_acht_sprachdateien_mit_je_42_schluesseln
     assert_equal LOCALES.sort, Dir.children(LOCALE_DIR).map { |f| File.basename(f, '.yml') }.sort
     LOCALES.each do |code|
-      assert_equal 41, locale_hash(code).size, "Schlüssel in #{code}.yml"
+      assert_equal 42, locale_hash(code).size, "Schlüssel in #{code}.yml"
     end
   end
 
@@ -111,6 +111,24 @@ class McLocalesTest < McIntegrationTest
       mc_language(mc_actor(:all), code)
       mc_get(:tasks, leer, user: mc_actor(:all))
       assert_select '#errorExplanation', text: ::I18n.t(:time_mgmt_error_no_issues_found_text, locale: code.to_sym), count: 1
+    end
+  end
+
+  def test_F27_hinweis_ohne_zeitrecht_je_sprache
+    # Q07: neuer Schlüssel; de und en übersetzt, die übrigen Sprachen tragen den englischen Text
+    key = 'time_mgmt_error_no_time_entries_permission_text'
+    assert_equal 'You are not allowed to view time entries in this project, so no hours are shown.', locale_hash('en')[key]
+    assert_match(/keine Zeitbuchungen sehen/, locale_hash('de')[key])
+    %w[fr pl pt-BR ru tr zh].each { |code| assert_equal locale_hash('en')[key], locale_hash(code)[key], code }
+    role = Role.generate!(name: '[mc] Zeitseite ohne Zeiten', permissions: [PERM_TIME, :view_issues], issues_visibility: 'all')
+    user = User.generate!(login: 'mc_ohnezeit', firstname: 'MC', lastname: 'Ohnezeit', mail: 'mc-ohnezeit@example.test',
+                          password: PASSWORD, password_confirmation: PASSWORD, language: 'en')
+    User.add_to_project(user, @main, role)
+    LOCALES.each do |code|
+      mc_language(user, code)
+      mc_get(:time, user: user)
+      assert_response :success, code
+      assert_select '#errorExplanation', text: locale_hash(code)[key], count: 1
     end
   end
 

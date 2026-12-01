@@ -46,6 +46,7 @@ zh:
    time_mgmt_hours_label: "工时"   
    time_mgmt_error_no_issues_found_text: "No issues were found."
    time_mgmt_error_no_issues_duedate_found_text: "未找到定义计划完成时间的问题。"   
+   time_mgmt_error_no_time_entries_permission_text: "You are not allowed to view time entries in this project, so no hours are shown."
    time_mgmt_version_label_title: "按工时查看版本"   
 
    # human resource management

@@ -16,6 +16,12 @@ class McTimeMgmtProjectController < ApplicationController
     #get projects and sub projects (Unterprojekte nur, wenn der Benutzer dort das Seitenrecht hat)
     projectIds = tool.return_id_list(@project.id, :view_mc_time_mgmt_project)
 
+    # Stunden (geplant wie gebucht) nur aus Projekten, in denen der Benutzer Zeitbuchungen sehen darf (view_time_entries, Modul
+    # Zeiterfassung aktiv). Darf er es im Hauptprojekt nicht, zeigt die Seite keine Summen, sondern einen Hinweis.
+    projectIds = Project.where(id: projectIds).where(Project.allowed_to_condition(User.current, :view_time_entries)).pluck(:id)
+    @timeForbidden = !projectIds.include?(@project.id)
+    projectIds = [] if @timeForbidden
+
     # Alle Ticketabfragen gehen ueber Redmines Ticketsichtbarkeit (private Tickets, Rolle "eigene Tickets" usw.)
     issues = Issue.visible(User.current).where(project_id: projectIds)
 
@@ -26,7 +32,9 @@ class McTimeMgmtProjectController < ApplicationController
     estimated_by_date = issues.where(parent_id: nil).where.not(due_date: nil)
                               .group(:due_date).order(:due_date).sum(:estimated_hours)
     # (Buchungen ohne Ticket und Buchungen auf sichtbare Tickets; Stunden auf nicht sichtbaren Tickets zaehlen nicht mit)
-    spent_by_day = TimeEntry.where(project_id: projectIds)
+    # (nur Buchungen, die der Benutzer nach TimeEntry.visible sehen darf, z. B. bei Rolle "nur eigene Zeitbuchungen" die eigenen)
+    visible_time_entries = TimeEntry.visible(User.current)
+    spent_by_day = visible_time_entries.where(project_id: projectIds)
                             .where("time_entries.issue_id IS NULL OR time_entries.issue_id IN (#{issues.select('issues.id').to_sql})")
                             .group(:spent_on).sum(:hours)
     cumulated = 0.0
@@ -41,6 +49,7 @@ class McTimeMgmtProjectController < ApplicationController
                                        .group('versions.id').sum(:estimated_hours)
     spent_by_version = with_version.joins(:time_entries)
                                    .where('time_entries.project_id = issues.project_id')
+                                   .where("time_entries.id IN (#{visible_time_entries.select('time_entries.id').to_sql})")
                                    .where('time_entries.spent_on <= versions.effective_date')
                                    .group('versions.id').sum('time_entries.hours')
     @spentHoursByVersion = Version.where(id: estimated_by_version.keys).order(:effective_date, :id).map do |version|

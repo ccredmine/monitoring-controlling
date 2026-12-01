@@ -161,6 +161,87 @@ class McTimePageTest < McIntegrationTest
     assert_not_includes label.sub(' <br/> ', ''), '<'
   end
 
+  # Q07: Stunden nur mit dem Recht view_time_entries -----------------------------
+
+  # Benutzer mit Rolle (Rechte frei wählbar) im Hauptprojekt und im Unterprojekt mc-sub (dort optional eine andere Rolle)
+  def time_user(login, permissions, sub_permissions: permissions, visibility: 'all')
+    user = User.generate!(login: login, firstname: 'MC', lastname: login, mail: "#{login}@example.test",
+                          password: PASSWORD, password_confirmation: PASSWORD, language: 'en')
+    role = Role.generate!(name: "[mc] #{login}", permissions: permissions, issues_visibility: 'all', time_entries_visibility: visibility)
+    sub_role = Role.generate!(name: "[mc] #{login} sub", permissions: sub_permissions, issues_visibility: 'all',
+                              time_entries_visibility: visibility)
+    User.add_to_project(user, @main, role)
+    User.add_to_project(user, @sub, sub_role)
+    user
+  end
+
+  def test_F16_F17_ohne_view_time_entries_im_hauptprojekt_nur_hinweis_keine_summen
+    # Q07: vorher Soll- und Ist-Stunden für jeden mit dem Zeit-Seitenrecht, jetzt Hinweis wie bei F18
+    user = time_user('mc_ohnezeit', [PERM_TIME, :view_issues])
+    get_time(@main, user: user)
+    assert_select '#errorExplanation', text: mc_en(:time_mgmt_error_no_time_entries_permission_text), count: 1
+    assert_select 'div#containerSpentHours', 0
+    assert_select 'div#containerSpentHoursByVersion', 0
+    assert_select 'div.central_charts h2', 0
+    assert_select 'nav#menu ul li a', 3
+    assert_select 'span#progressbar', 1
+    assert_not_includes response.body, "renderTo: 'containerSpentHours"
+    assert_empty mc_series('Estimated')
+    assert_empty mc_series('Executed')
+    assert_equal [], mc_assign(:issuesSpentHours)
+    assert_equal [], mc_assign(:spentHoursByVersion)
+    # keine Daten aus den Tickets im HTML (Versionsnamen, Datumsachse)
+    assert_not_includes response.body, '[mc] Version'
+    assert_not_includes response.body, day(-10)
+  end
+
+  def test_F16_F17_ohne_zeiterfassungsmodul_im_hauptprojekt_nur_hinweis
+    @main.disable_module!(:time_tracking)
+    get_time(@main, user: @mc_admin)
+    assert_select '#errorExplanation', text: mc_en(:time_mgmt_error_no_time_entries_permission_text), count: 1
+    assert_select 'div#containerSpentHours', 0
+  end
+
+  def test_F16_F17_mit_view_time_entries_summen_wie_bisher
+    user = time_user('mc_mitzeit', [PERM_TIME, :view_issues, :view_time_entries])
+    get_time(@main, user: user)
+    assert_select '#errorExplanation', 0
+    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    assert_equal [0.0, 5.0, 7.5, 10.5, 10.5], mc_series('Executed').first
+  end
+
+  def test_F16_F17_unterprojekt_ohne_view_time_entries_geht_nicht_in_die_summen_ein
+    # Hauptprojekt mit Recht, mc-sub (S1: 3.0 Std. geplant, 1.5 gebucht, Version B) ohne
+    user = time_user('mc_subohnezeit', [PERM_TIME, :view_issues, :view_time_entries], sub_permissions: [PERM_TIME, :view_issues])
+    get_time(@main, user: user)
+    assert_equal [-10, -5, 3, 7].map { |d| day(d) }, categories_of('containerSpentHours')
+    assert_equal [2.0, 6.0, 12.0, 13.0], mc_series('Estimated').first
+    assert_equal [0.0, 5.0, 9.0, 9.0], mc_series('Executed').first
+    assert_equal ["[mc] Version A <br/> #{day(10)}"], categories_of('containerSpentHoursByVersion')
+    assert_equal [10.0], mc_series('Estimated').last
+    assert_equal [4.5], mc_series('Executed').last
+    assert_not_includes response.body, '[mc] Version B'
+  end
+
+  def test_F16_F17_rolle_nur_eigene_zeitbuchungen_summiert_nur_eigene
+    # alle Buchungen der Testwelt stammen vom Administrator: ein Benutzer mit "nur eigene" sieht keine gebuchten Stunden,
+    # die geplanten Stunden bleiben
+    user = time_user('mc_eigenezeit', [PERM_TIME, :view_issues, :view_time_entries], visibility: 'own')
+    get_time(@main, user: user)
+    assert_equal [2.0, 6.0, 9.0, 15.0, 16.0], mc_series('Estimated').first
+    assert_equal [0.0, 0.0, 0.0, 0.0, 0.0], mc_series('Executed').first
+    assert_equal [0.0, 0.0], mc_series('Executed').last
+    mc_time(@m1, 1.25, -7).update_column(:user_id, user.id)
+    get_time(@main, user: user)
+    assert_equal [0.0, 1.25, 1.25, 1.25, 1.25], mc_series('Executed').first
+  end
+
+  def test_F16_F17_administrator_sieht_alle_stunden
+    get_time(@main, user: @mc_admin)
+    assert_select '#errorExplanation', 0
+    assert_equal 14.5, mc_series('Executed').first.last
+  end
+
   # F18 ----------------------------------------------------------------------
 
   def test_F18_projekt_ohne_tickets_mit_faelligkeit

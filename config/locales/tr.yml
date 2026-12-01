@@ -46,6 +46,7 @@ tr:
     time_mgmt_hours_label: "saat"
     time_mgmt_error_no_issues_found_text: "Hiç iş bulanamadı."
     time_mgmt_error_no_issues_duedate_found_text: "Bitiş tarihi işlenmiş herhangi iş bulunamadı."    
+    time_mgmt_error_no_time_entries_permission_text: "You are not allowed to view time entries in this project, so no hours are shown."
     time_mgmt_version_label_title: "Sürüme göre Saat"
 
     # human resource management

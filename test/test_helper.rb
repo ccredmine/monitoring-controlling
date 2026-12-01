@@ -72,11 +72,11 @@ module McTestWorld
   PERM_TIME = :view_mc_time_mgmt_project
   PERM_HR = :view_mc_human_resource_mgmt_project
 
-  # Rolle -> Rechte (jede Rolle kann Tickets ansehen)
+  # Rolle -> Rechte (jede Rolle kann Tickets ansehen; die Rollen mit Zeit-Seite sehen auch Zeitbuchungen, Q07)
   ACTOR_PERMS = {
-    all: [PERM_TASKS, PERM_TIME, PERM_HR, :view_issues],
+    all: [PERM_TASKS, PERM_TIME, PERM_HR, :view_issues, :view_time_entries],
     tasks: [PERM_TASKS, :view_issues],
-    time: [PERM_TIME, :view_issues],
+    time: [PERM_TIME, :view_issues, :view_time_entries],
     hr: [PERM_HR, :view_issues],
     none: [:view_issues]
   }.freeze

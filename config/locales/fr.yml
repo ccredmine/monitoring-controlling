@@ -46,6 +46,7 @@ fr:
     time_mgmt_hours_label: "heure(s)"
     time_mgmt_error_no_issues_found_text: "No issues were found."
     time_mgmt_error_no_issues_duedate_found_text: "Aucune demande avec une date de fin n'a été trouvée."    
+    time_mgmt_error_no_time_entries_permission_text: "You are not allowed to view time entries in this project, so no hours are shown."
     time_mgmt_version_label_title: "Versions by Hours"
 
     # human resource management
